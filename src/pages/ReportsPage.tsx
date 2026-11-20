@@ -1,0 +1,347 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { ChartConfiguration } from 'chart.js';
+import { apiRequest } from '../api/client';
+import type { AuthUser } from '../types';
+import { formatKSh } from '../utils/format';
+import { ChartCanvas } from '../components/ChartCanvas';
+import { StatusBadge } from '../components/StatusBadge';
+
+interface ReportsPageProps {
+  user: AuthUser;
+}
+
+interface ReportsPayload {
+  operationalReport: {
+    period: string;
+    totalLeasesInPeriod: number;
+    totalIncidentsInPeriod: number;
+    utilizationByVehicle: Array<{
+      registration_number: string;
+      make: string;
+      model: string;
+      status: string;
+      lease_count: number;
+      total_leased_days: number;
+    }>;
+  };
+  financialReport: {
+    period: string;
+    vehiclePerformance: Array<{
+      vehicleId: number;
+      registrationNumber: string;
+      vehicleName: string;
+      verifiedRevenueCents: number;
+      ownerObligationsCents: number;
+      expensesCents: number;
+      netContributionCents: number;
+    }>;
+    expensesByCategory: Array<{
+      category: string;
+      total_cents: number;
+    }>;
+  } | null;
+}
+
+export function ReportsPage({ user }: ReportsPageProps) {
+  const [period, setPeriod] = useState<'ALL' | 'DAILY' | 'WEEKLY' | 'MONTHLY'>('ALL');
+  const [data, setData] = useState<ReportsPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    setLoading(true);
+    apiRequest<ReportsPayload>(`/reports?period=${period}`)
+      .then(setData)
+      .finally(() => setLoading(false));
+  }, [period]);
+
+  const utilizationChart = useMemo<ChartConfiguration | null>(() => {
+    if (!data) return null;
+    const rows = data.operationalReport.utilizationByVehicle;
+    return {
+      type: 'bar',
+      data: {
+        labels: rows.map((r) => r.registration_number),
+        datasets: [
+          {
+            label: 'Total Leased Days',
+            data: rows.map((r) => r.total_leased_days),
+            backgroundColor: '#172B3A',
+            borderRadius: 3,
+          },
+          {
+            label: 'Lease Count',
+            data: rows.map((r) => r.lease_count),
+            backgroundColor: '#B87948',
+            borderRadius: 3,
+          },
+        ],
+      },
+      options: {
+        plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+      },
+    };
+  }, [data]);
+
+  const financialChart = useMemo<ChartConfiguration | null>(() => {
+    if (!data?.financialReport) return null;
+    const rows = data.financialReport.vehiclePerformance;
+    return {
+      type: 'bar',
+      data: {
+        labels: rows.map((r) => r.registrationNumber),
+        datasets: [
+          {
+            label: 'Verified Revenue (KSh)',
+            data: rows.map((r) => Math.round(r.verifiedRevenueCents / 100)),
+            backgroundColor: '#172B3A',
+            borderRadius: 3,
+          },
+          {
+            label: 'Expenses + Owner Dues (KSh)',
+            data: rows.map((r) => Math.round((r.expensesCents + r.ownerObligationsCents) / 100)),
+            backgroundColor: '#94A3B8',
+            borderRadius: 3,
+          },
+          {
+            label: 'Net Contribution (KSh)',
+            data: rows.map((r) => Math.round(r.netContributionCents / 100)),
+            backgroundColor: '#B87948',
+            borderRadius: 3,
+          },
+        ],
+      },
+      options: {
+        plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+        scales: {
+          y: {
+            ticks: { callback: (v) => `KSh ${Number(v).toLocaleString()}` },
+          },
+        },
+      },
+    };
+  }, [data]);
+
+  const expenseCatChart = useMemo<ChartConfiguration | null>(() => {
+    if (!data?.financialReport || data.financialReport.expensesByCategory.length === 0) return null;
+    const cats = data.financialReport.expensesByCategory;
+    return {
+      type: 'doughnut',
+      data: {
+        labels: cats.map((c) => c.category),
+        datasets: [
+          {
+            data: cats.map((c) => Math.round(c.total_cents / 100)),
+            backgroundColor: ['#172B3A', '#B87948', '#536675', '#B45309', '#15803D', '#94A3B8'],
+            borderColor: '#FFFFFF',
+            borderWidth: 1,
+          },
+        ],
+      },
+      options: {
+        cutout: '60%',
+        plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+      },
+    };
+  }, [data]);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-display font-bold text-[#172B3A]">
+            {user.role === 'ADMIN' ? 'Financial & Operational Analytics' : 'Operational Fleet Reports'}
+          </h2>
+          <p className="text-xs sm:text-sm text-[#75818A]">
+            Derived directly from verified database records across selected reporting periods.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto">
+          {[
+            { id: 'ALL', label: 'All Time' },
+            { id: 'MONTHLY', label: 'Last 30 Days' },
+            { id: 'WEEKLY', label: 'Last 7 Days' },
+            { id: 'DAILY', label: 'Today' },
+          ].map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setPeriod(p.id as typeof period)}
+              className={`h-9 px-3 rounded-md text-xs font-medium border whitespace-nowrap ${
+                period === p.id
+                  ? 'bg-[#172B3A] text-white border-[#172B3A]'
+                  : 'bg-white text-[#536675] border-[#E2E7E8]'
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {loading || !data ? (
+        <div className="h-64 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
+      ) : (
+        <>
+          {/* Admin Financial Charts */}
+          {user.role === 'ADMIN' && data.financialReport && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-8 bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5 min-w-0">
+                <h3 className="text-base font-semibold text-[#172B3A] mb-1">
+                  Vehicle Revenue vs Costs &amp; Profitability Comparison
+                </h3>
+                <p className="text-xs text-[#75818A] mb-4">
+                  Distinguishes rental revenue from actual business contribution per vehicle.
+                </p>
+                {financialChart && <ChartCanvas config={financialChart} heightClass="h-64 sm:h-72" />}
+              </div>
+              <div className="lg:col-span-4 bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5 min-w-0">
+                <h3 className="text-base font-semibold text-[#172B3A] mb-1">Expenses by Category</h3>
+                <p className="text-xs text-[#75818A] mb-4">Active non-reversed expenditure breakdown</p>
+                {expenseCatChart ? (
+                  <ChartCanvas config={expenseCatChart} heightClass="h-60 sm:h-64" />
+                ) : (
+                  <p className="text-sm text-[#75818A] py-12 text-center">No expenses recorded in this period.</p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Operational Utilization Chart & Table (All Authorised Users) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-6 bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5 min-w-0">
+              <h3 className="text-base font-semibold text-[#172B3A] mb-1">Fleet Utilisation by Vehicle</h3>
+              <p className="text-xs text-[#75818A] mb-4">
+                {data.operationalReport.totalLeasesInPeriod} leases · {data.operationalReport.totalIncidentsInPeriod} documented incidents in period
+              </p>
+              {utilizationChart && <ChartCanvas config={utilizationChart} heightClass="h-64" />}
+            </div>
+
+            <div className="lg:col-span-6 bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5 min-w-0">
+              <h3 className="text-base font-semibold text-[#172B3A] mb-3">Vehicle Utilisation Breakdown</h3>
+              <div className="md:hidden divide-y divide-[#E2E7E8] text-xs">
+                {data.operationalReport.utilizationByVehicle.map((v) => (
+                  <div key={v.registration_number} className="py-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono-num font-semibold text-[#172B3A]">{v.registration_number}</span>
+                        <StatusBadge status={v.status} />
+                      </div>
+                      <div className="text-[#75818A] truncate mt-0.5">
+                        {v.make} {v.model}
+                      </div>
+                    </div>
+                    <div className="text-right font-mono-num shrink-0">
+                      <div className="font-semibold text-[#172B3A]">{v.total_leased_days} days</div>
+                      <div className="text-[#75818A]">{v.lease_count} leases</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E2E7E8] text-[#536675]">
+                      <th className="py-2 pr-3">Vehicle</th>
+                      <th className="py-2 pr-3">Status</th>
+                      <th className="py-2 pr-3 text-right">Leases</th>
+                      <th className="py-2 text-right">Days</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E2E7E8]">
+                    {data.operationalReport.utilizationByVehicle.map((v) => (
+                      <tr key={v.registration_number}>
+                        <td className="py-2.5 pr-3">
+                          <div className="font-mono-num font-semibold text-[#172B3A]">{v.registration_number}</div>
+                          <div className="text-[#75818A]">{v.make} {v.model}</div>
+                        </td>
+                        <td className="py-2.5 pr-3">
+                          <StatusBadge status={v.status} />
+                        </td>
+                        <td className="py-2.5 pr-3 text-right font-mono-num">{v.lease_count}</td>
+                        <td className="py-2.5 text-right font-mono-num font-semibold">{v.total_leased_days}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          {user.role === 'ADMIN' && data.financialReport && (
+            <div className="bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5">
+              <h3 className="text-base font-semibold text-[#172B3A] mb-3">Period Vehicle Financial Summary</h3>
+              <div className="md:hidden divide-y divide-[#E2E7E8] text-xs">
+                {data.financialReport.vehiclePerformance.map((vp) => (
+                  <div key={vp.vehicleId} className="py-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-mono-num font-bold text-[#172B3A]">{vp.registrationNumber}</div>
+                        <div className="text-[#75818A] truncate">{vp.vehicleName}</div>
+                      </div>
+                      <span
+                        className={`font-mono-num font-bold shrink-0 ${
+                          vp.netContributionCents >= 0 ? 'text-emerald-800' : 'text-red-700'
+                        }`}
+                      >
+                        {formatKSh(vp.netContributionCents)}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 font-mono-num">
+                      <div>
+                        <div className="text-[#75818A] font-sans">Revenue</div>
+                        <div>{formatKSh(vp.verifiedRevenueCents)}</div>
+                      </div>
+                      <div>
+                        <div className="text-[#75818A] font-sans">Owner Due</div>
+                        <div>{formatKSh(vp.ownerObligationsCents)}</div>
+                      </div>
+                      <div>
+                        <div className="text-[#75818A] font-sans">Expenses</div>
+                        <div>{formatKSh(vp.expensesCents)}</div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E2E7E8] text-[#536675]">
+                      <th className="py-2.5 pr-4">Vehicle</th>
+                      <th className="py-2.5 pr-4 text-right">Verified Revenue</th>
+                      <th className="py-2.5 pr-4 text-right">Owner Obligations</th>
+                      <th className="py-2.5 pr-4 text-right">Expenses</th>
+                      <th className="py-2.5 text-right">Net Contribution</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E2E7E8]">
+                    {data.financialReport.vehiclePerformance.map((vp) => (
+                      <tr key={vp.vehicleId}>
+                        <td className="py-2.5 pr-4 font-mono-num font-semibold text-[#172B3A]">
+                          {vp.registrationNumber}{' '}
+                          <span className="font-sans font-normal text-[#75818A]">({vp.vehicleName})</span>
+                        </td>
+                        <td className="py-2.5 pr-4 text-right font-mono-num">{formatKSh(vp.verifiedRevenueCents)}</td>
+                        <td className="py-2.5 pr-4 text-right font-mono-num">{formatKSh(vp.ownerObligationsCents)}</td>
+                        <td className="py-2.5 pr-4 text-right font-mono-num">{formatKSh(vp.expensesCents)}</td>
+                        <td
+                          className={`py-2.5 text-right font-mono-num font-bold ${
+                            vp.netContributionCents >= 0 ? 'text-emerald-800' : 'text-red-700'
+                          }`}
+                        >
+                          {formatKSh(vp.netContributionCents)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,6 @@
+{
+  "name": "HV Fleet & Leasing",
+  "description": "Centralised Car Leasing Management System for fleet operations, bookings, leases, M-Pesa and bank payment verification, vehicle ownership, profitability analytics, maintenance, and role-based access control.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

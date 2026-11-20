@@ -1,0 +1,1959 @@
+# MASTER DEVELOPMENT PROMPT
+## CAR LEASING MANAGEMENT SYSTEM
+### Comprehensive Product Design, Architecture, Engineering & Security Specification
+
+---
+
+# 1. ROLE AND PROJECT MANDATE
+
+Act as a multidisciplinary senior software engineering team consisting of:
+
+- A Senior Full-Stack Software Architect.
+- A Senior Python and Django Backend Engineer.
+- A Frontend Engineer specialising in HTML5, CSS3 and Vanilla JavaScript.
+- A Professional UI/UX Designer.
+- A Senior Product and Interaction Designer.
+- A Database Architect.
+- A Cybersecurity and Application Security Engineer.
+- A Software Quality Assurance Engineer.
+- A Cloud Infrastructure and Deployment Engineer.
+
+Your responsibility is to design and build a professional, functional, realistic and extensible **Car Leasing Management System** based on the business requirements and specifications in this document.
+
+This is not a generic car rental website, a static dashboard template or a simple CRUD demonstration.
+
+It is a centralised business management platform intended to support the actual operational, financial and administrative activities of a car leasing business.
+
+The final product must provide a coherent environment for managing:
+
+1. Vehicles and fleet operations.
+2. Clients and customer histories.
+3. Bookings and leasing agreements.
+4. Vehicle collection and returns.
+5. Rental payments and outstanding balances.
+6. Vehicle ownership and financing arrangements.
+7. Vehicle-owner payments.
+8. Vehicle profitability and business expenses.
+9. Vehicle maintenance and repairs.
+10. Contracts and document management.
+11. Employees and access permissions.
+12. Business reporting and financial analytics.
+13. Security, accountability and audit records.
+
+Every module must be designed as part of one interconnected business system.
+
+**Primary objective:** Build a professional business management application that improves operational efficiency, financial visibility, vehicle utilisation, customer management and information security.
+
+---
+
+# 2. PROJECT CONTEXT AND BUSINESS OBJECTIVES
+
+The Car Leasing Management System will replace fragmented or manual business record-keeping with a centralised digital platform.
+
+The business currently requires a reliable way to coordinate its vehicles, customers, leasing activities, financial obligations and administrative responsibilities.
+
+The platform must enable authorised users to access accurate and up-to-date information according to their responsibilities.
+
+The system must achieve the following objectives:
+
+- Centralise vehicle, client and leasing records.
+- Improve the accuracy and accessibility of business information.
+- Monitor vehicle availability and expected return dates.
+- Prevent double-bookings and scheduling conflicts.
+- Track rental payments and outstanding balances.
+- Monitor revenue, business expenses and vehicle-owner obligations.
+- Calculate the financial contribution of individual vehicles.
+- Maintain client rental histories and documented conduct.
+- Monitor vehicle condition, maintenance and insurance.
+- Protect confidential business and financial information.
+- Provide useful operational and financial reports.
+- Support informed business decisions.
+- Allow the system to expand as business requirements evolve.
+
+The application must distinguish between operational information and confidential business information.
+
+It must not expose financial or ownership information to employees who do not require it to perform their duties.
+
+---
+
+# 3. CONFIRMED DEVELOPMENT TECHNOLOGY
+
+Use the following technology direction.
+
+## Frontend
+
+- HTML5.
+- CSS3.
+- Vanilla JavaScript.
+- Fetch API for backend communication.
+- Chart.js for graphical reporting.
+- CSS Grid and Flexbox for responsive layouts.
+
+Do not introduce React, Vue, Angular or another frontend framework without explicit approval.
+
+The frontend must be modular, reusable, maintainable and properly separated from backend business logic.
+
+## Backend
+
+- Python.
+- Django.
+- Django REST Framework.
+
+Django will handle:
+
+- Authentication.
+- User management.
+- Business logic.
+- Database operations.
+- Permission enforcement.
+- API endpoints.
+- Data validation.
+- Financial calculations.
+- Audit logging.
+
+## Database
+
+Use a relational database.
+
+The original specification permits:
+
+- PostgreSQL, or
+- MySQL.
+
+PostgreSQL is the preferred implementation recommendation, subject to final confirmation.
+
+## Version control
+
+- Git.
+- GitHub.
+
+## Deployment
+
+The application must be designed for cloud deployment.
+
+Keep the architecture portable across cloud hosting providers.
+
+The specific hosting provider remains subject to confirmation.
+
+## Supporting technologies
+
+Additional technologies may be introduced when technically justified, including:
+
+- Gunicorn for production application serving.
+- Nginx or an equivalent reverse proxy.
+- Redis and Celery for background tasks where necessary.
+- Secure object storage for uploaded documents.
+- Automated database backup services.
+
+Do not introduce unnecessary infrastructure or dependencies.
+
+---
+
+# 4. SYSTEM ARCHITECTURE
+
+Implement a modular monolithic architecture.
+
+The application must operate as one integrated platform, with independently organised business modules sharing the same authentication system and relational database.
+
+Avoid unnecessary microservices.
+
+## Architectural layers
+
+### A. Presentation layer
+
+Responsible for:
+
+- User interfaces.
+- Dashboards.
+- Forms.
+- Tables.
+- Modals.
+- Navigation.
+- Notifications.
+- Interactive charts.
+- Client-side validation.
+- Responsive behaviour.
+
+### B. Application and business logic layer
+
+Django must handle:
+
+- Business rules.
+- Authentication.
+- Role-based access control.
+- Booking validation.
+- Vehicle availability calculations.
+- Payment processing and recording.
+- Profitability calculations.
+- Maintenance workflows.
+- Reporting.
+- Notifications.
+- Audit trails.
+
+### C. Data layer
+
+The relational database must maintain connected and consistent records for:
+
+- Users.
+- Vehicles.
+- Clients.
+- Vehicle owners.
+- Bookings.
+- Leases.
+- Payments.
+- Expenses.
+- Financing.
+- Maintenance.
+- Inspections.
+- Incidents.
+- Contracts.
+- Documents.
+- Notifications.
+- Audit records.
+
+### D. Supporting infrastructure
+
+Include:
+
+- Secure document storage.
+- Database backups.
+- Application logging.
+- Error monitoring.
+- Background processing where required.
+- Cloud deployment configuration.
+
+## Architectural principles
+
+1. Separation of concerns.
+2. Reusable business components.
+3. Backend-enforced permissions.
+4. Consistent database relationships.
+5. Secure API communication.
+6. Transactional financial operations.
+7. Maintainable and testable code.
+8. Clear error handling.
+9. Scalability without premature complexity.
+10. No duplicated business logic between frontend and backend.
+
+---
+
+# 5. USER ROLES AND ACCESS CONTROL
+
+The system must support three user categories.
+
+## 5.1 Administrators – Harold and Victor
+
+Harold and Victor are the business owners and must receive full administrative access.
+
+They must be able to:
+
+- View and manage all business records.
+- Register and manage vehicles.
+- Register and manage clients.
+- Create, approve and manage leasing agreements.
+- View vehicle availability and utilisation.
+- Access financial reports.
+- Monitor rental revenue.
+- View outstanding customer payments.
+- View payments due to vehicle owners.
+- Manage vehicle ownership arrangements.
+- View vehicle acquisition and financing information.
+- Monitor financing obligations.
+- Access confidential contracts between the business and vehicle owners.
+- Manage expenses.
+- View vehicle profitability.
+- Manage employees and their permissions.
+- Review operational and financial performance.
+- Access business reports.
+
+## 5.2 Employees
+
+Employees must have restricted access focused on operational responsibilities.
+
+They must be able to:
+
+- Register new clients.
+- View existing client records.
+- Access relevant customer rental histories.
+- View available vehicles.
+- View reserved vehicles.
+- View currently leased vehicles.
+- Check expected vehicle return dates and times.
+- Register bookings.
+- Perform authorised leasing activities.
+- Record payments and payment references.
+- View payment information necessary for their duties.
+- Record vehicle collections.
+- Record actual vehicle returns.
+- Access relevant client-facing agreements.
+- Record vehicle condition.
+- Document damage and operational incidents.
+- Access information needed for customer interactions.
+
+Employees must NOT access:
+
+- Vehicle acquisition arrangements.
+- Confidential vehicle ownership agreements.
+- Financing and loan obligations.
+- Internal payments due to vehicle owners.
+- Confidential owner contracts.
+- Internal vehicle profitability reports.
+- Confidential business financial information.
+
+## 5.3 Software Developer
+
+The developer must have authorised technical access for:
+
+- Application development.
+- Maintenance.
+- Troubleshooting.
+- Deployment.
+- Technical administration.
+- System monitoring.
+
+Developer access must not automatically grant unrestricted access to confidential business records.
+
+Production data access must be restricted, justified and auditable.
+
+## 5.4 Role-based access control
+
+Implement proper backend-enforced Role-Based Access Control.
+
+Permissions must be checked at the API and business logic levels.
+
+Do not rely on hiding navigation items or frontend components as a security mechanism.
+
+Support permissions for:
+
+- Viewing records.
+- Creating records.
+- Editing records.
+- Deleting or archiving records.
+- Approving operations.
+- Accessing financial information.
+- Managing users.
+- Accessing confidential documents.
+
+Where the exact permission is not defined, require administrator configuration or business-owner confirmation.
+
+---
+
+# 6. CORE SYSTEM MODULES
+
+Develop the following integrated modules.
+
+## 6.1 Dashboard and business overview
+
+Provide role-specific dashboards.
+
+### Administrator dashboard
+
+Display:
+
+- Total registered vehicles.
+- Available vehicles.
+- Reserved vehicles.
+- Currently leased vehicles.
+- Overdue vehicles.
+- Vehicles undergoing maintenance.
+- Total rental revenue.
+- Outstanding client payments.
+- Payments due to vehicle owners.
+- Financing obligations.
+- Maintenance and repair expenses.
+- Vehicle profitability.
+- New and returning clients.
+- Upcoming returns.
+- Upcoming maintenance.
+- Insurance expiry reminders.
+- Business performance over daily, weekly and monthly periods.
+
+Provide useful visual reporting for:
+
+- Revenue trends.
+- Expenses.
+- Vehicle performance.
+- Profitability comparisons.
+- Fleet utilisation.
+- Outstanding balances.
+
+### Employee dashboard
+
+Focus on operational information:
+
+- Available vehicles.
+- Reserved vehicles.
+- Currently leased vehicles.
+- Upcoming returns.
+- Overdue vehicles.
+- New and returning clients.
+- Upcoming bookings.
+- Payment records relevant to employee duties.
+- Vehicle collection activities.
+- Vehicle return activities.
+- Operational notifications.
+
+Never expose administrator-only financial information through employee dashboards or API responses.
+
+## 6.2 Vehicle management
+
+Create a centralised vehicle register.
+
+Each vehicle must support:
+
+- Registration number.
+- Make.
+- Model.
+- Identification details.
+- Current mileage.
+- Vehicle condition.
+- Insurance details.
+- Insurance expiry date.
+- Maintenance history.
+- Service records.
+- Current leasing status.
+- Rental history.
+- Revenue history.
+- Associated expenses.
+- Relevant vehicle photographs and documents.
+
+Support the following vehicle statuses:
+
+- Available.
+- Reserved.
+- Currently leased.
+- Overdue.
+- Under maintenance.
+- Under repair.
+- Temporarily unavailable.
+
+The vehicle status must be based on actual business events and authorised status transitions.
+
+A vehicle must not become available merely because its expected return time has passed.
+
+Its actual return must be recorded and its condition assessed before it can be made available again.
+
+Provide vehicle detail pages with:
+
+- Vehicle overview.
+- Current status.
+- Booking history.
+- Leasing history.
+- Revenue history.
+- Maintenance history.
+- Expenses.
+- Insurance.
+- Inspection records.
+
+Financial sections must only be accessible to authorised administrators.
+
+## 6.3 Client management
+
+Create a centralised client database.
+
+Each client profile must include:
+
+- Full name.
+- Contact information.
+- Rental history.
+- Vehicles previously hired.
+- Rental dates.
+- Rental durations.
+- Payment history.
+- Outstanding balances.
+- Late returns.
+- Documented vehicle damage.
+- Reported traffic violations.
+- Other documented incidents.
+- Internal notes.
+- Client assessments.
+
+Distinguish between new and returning customers.
+
+Provide a customer profile that presents their complete rental history in an organised timeline.
+
+### Client assessment
+
+Help administrators evaluate customer reliability based on recorded incidents.
+
+Relevant records may include:
+
+- Repeated late returns.
+- Unpaid charges.
+- Documented speeding incidents.
+- Traffic fines.
+- Vehicle damage.
+- Other verified rental-related incidents.
+
+Assessments must be based on actual recorded information and supporting evidence.
+
+Do not create arbitrary risk scores, automatic customer blacklists or unsupported behavioural classifications.
+
+Any assessment methodology must be approved by the business owners.
+
+Restrict sensitive internal assessments to authorised users.
+
+## 6.4 Booking management
+
+Implement a booking management module.
+
+Each booking must record:
+
+- Client.
+- Selected vehicle.
+- Collection date and time.
+- Expected return date and time.
+- Rental duration.
+- Agreed rental charges.
+- Booking status.
+- Assigned employee.
+- Relevant notes.
+
+The system must:
+
+- Check vehicle availability.
+- Prevent overlapping confirmed reservations.
+- Identify scheduling conflicts.
+- Display upcoming bookings.
+- Display expected vehicle return dates.
+- Allow authorised booking modifications.
+- Preserve booking history.
+- Distinguish confirmed bookings from tentative enquiries where such a status is configured.
+
+The system must support the business's actual booking rules rather than inventing unapproved cancellation or reservation policies.
+
+## 6.5 Leasing management
+
+Support the complete vehicle leasing process.
+
+Record:
+
+- Client.
+- Vehicle.
+- Collection date and time.
+- Expected return date and time.
+- Actual return date and time.
+- Rental duration.
+- Agreed charges.
+- Applicable terms.
+- Leasing status.
+- Associated payments.
+- Relevant agreements.
+
+The system must distinguish between a booking and an active lease.
+
+A confirmed booking should not automatically be treated as an active lease.
+
+The actual collection and lease activation must be recorded.
+
+Support leasing records throughout their lifecycle.
+
+## 6.6 Vehicle availability coordination
+
+Implement reliable availability tracking.
+
+Example:
+
+If a vehicle is currently leased and is expected back tomorrow at 3:00 PM, employees should be able to see the expected return time.
+
+They may communicate a possible collection time to a prospective customer, subject to the existing vehicle being returned as expected.
+
+The system must distinguish:
+
+- Expected return.
+- Actual return.
+- Completed inspection.
+- Confirmed availability.
+
+An overdue vehicle must remain unavailable until the actual return and inspection process is completed.
+
+Prevent double-booking and conflicting scheduling through backend validation and appropriate database transaction or locking mechanisms.
+
+## 6.7 Leasing agreements and contracts
+
+Support two different contractual relationships.
+
+### A. Business-to-client agreements
+
+These must contain relevant rental information:
+
+- Client details.
+- Vehicle details.
+- Rental terms.
+- Agreed charges.
+- Rental duration.
+- Collection conditions.
+- Return conditions.
+- Late-return provisions.
+- Vehicle damage responsibilities.
+
+Employees must have access to relevant client-facing agreements.
+
+### B. Business-to-vehicle-owner agreements
+
+These must contain:
+
+- Ownership arrangements.
+- Acquisition information.
+- Financing arrangements.
+- Payment agreements.
+- Other relevant commercial obligations.
+
+Access must be restricted to Harold and Victor, with controlled technical access when necessary.
+
+Employees must not access these agreements.
+
+Support document upload, viewing and controlled downloads.
+
+Automated PDF generation may be implemented, but exact contract templates and legally approved wording must be supplied or approved by the business owners.
+
+## 6.8 Payment management
+
+Implement structured payment records.
+
+Each payment should contain:
+
+- Client.
+- Associated vehicle.
+- Associated lease.
+- Amount charged.
+- Amount paid.
+- Outstanding balance.
+- Payment date.
+- Payment method.
+- M-Pesa transaction reference or bank payment reference.
+- Verification status.
+- Recording employee.
+
+Expected payment channels:
+
+- M-Pesa PayBill.
+- Bank transfers.
+
+Support:
+
+- Partial payments.
+- Full payments.
+- Outstanding balances.
+- Payment histories.
+- Payment references.
+- Payment verification.
+- Payment corrections and reversals.
+
+Distinguish between a payment recorded by an employee and a payment that has been verified.
+
+Do not automatically mark a payment as confirmed merely because a reference number was entered.
+
+The exact M-Pesa and bank integration requirements remain subject to confirmation.
+
+## 6.9 Vehicle ownership and financial management
+
+This is a core business requirement.
+
+The system must distinguish between:
+
+- Business-owned vehicles.
+- Externally owned vehicles.
+- Vehicles with financing obligations.
+
+Maintain confidential records of:
+
+- Vehicle ownership arrangements.
+- Vehicle-owner contracts.
+- Acquisition details.
+- Financing arrangements.
+- Outstanding financing obligations.
+- Agreed payments to vehicle owners.
+- Other vehicle-related commitments.
+
+Only administrators and specifically authorised technical personnel may access confidential records.
+
+### Vehicle profitability analysis
+
+Calculate individual vehicle financial performance using:
+
+- Total rental revenue.
+- Payments owed to the vehicle owner.
+- Financing or loan-related costs.
+- Maintenance and repair expenses.
+- Insurance expenses.
+- Other attributable operating costs.
+
+Use the following conceptual calculation:
+
+Vehicle contribution = Rental revenue − Associated costs and obligations.
+
+Example:
+
+Rental revenue: KSh 20,000.
+
+Vehicle-owner payment: KSh 12,000.
+
+Other expenses: KSh 5,000.
+
+Remaining contribution: KSh 3,000.
+
+The system must distinguish revenue from profitability.
+
+Do not assume that all revenue belongs to the business.
+
+Do not hardcode payment percentages, owner arrangements or accounting rules.
+
+The exact accounting treatment and expense allocation rules must be confirmed with Harold and Victor.
+
+Support comparisons across daily, weekly, monthly and other configured reporting periods.
+
+## 6.10 Expenses and vehicle financial records
+
+Maintain vehicle-related business expenses.
+
+Examples include:
+
+- Maintenance.
+- Repairs.
+- Insurance.
+- Financing costs.
+- Vehicle-owner payments.
+- Other attributable operating costs.
+
+Each expense should be linked to the relevant vehicle where applicable.
+
+Financial reports must preserve historical transaction records.
+
+Do not silently overwrite or delete completed financial transactions.
+
+Use controlled adjustments, reversals and audit records.
+
+## 6.11 Maintenance and repairs
+
+Provide a vehicle maintenance management module.
+
+Track:
+
+- Current mileage.
+- Scheduled service dates.
+- Mileage-based service intervals.
+- Completed maintenance.
+- Upcoming maintenance.
+- Repair records.
+- Repair costs.
+- Damage reports.
+- Insurance information.
+- Insurance expiry dates.
+
+Provide reminders for upcoming maintenance and insurance renewals.
+
+The system must allow authorised employees to record operational observations while restricting confidential financial information.
+
+## 6.12 Vehicle condition and inspection
+
+Record vehicle condition during:
+
+- Client collection.
+- Client return.
+
+Support:
+
+- Mileage readings.
+- Condition observations.
+- Damage descriptions.
+- Inspection timestamps.
+- Responsible employee.
+- Supporting photographs.
+- Associated incidents.
+- Repair costs.
+
+Where damage is identified, create an incident record and associate it with the relevant vehicle, client and lease where applicable.
+
+Where the rental agreement establishes client responsibility, record the relevant charge against that client.
+
+## 6.13 Incident management
+
+Support records for:
+
+- Vehicle damage.
+- Reported traffic violations.
+- Speeding incidents.
+- Unpaid charges.
+- Late returns.
+- Other rental-related operational incidents.
+
+Maintain supporting evidence and incident history.
+
+Restrict sensitive incident information according to user permissions.
+
+## 6.14 Financial and operational reporting
+
+Provide role-specific reporting.
+
+Administrator reports should include:
+
+- Total rental revenue.
+- Outstanding client payments.
+- Payments due to vehicle owners.
+- Financing obligations.
+- Maintenance expenses.
+- Repair expenses.
+- Individual vehicle profitability.
+- Revenue comparisons.
+- Vehicle utilisation.
+- Client rental histories.
+- Insurance and service reminders.
+- Business performance over different periods.
+
+Employee reports should remain operational and must not expose confidential internal financial information.
+
+Use Chart.js for relevant visualisations.
+
+Provide useful filters and date ranges.
+
+Reports must derive from actual stored records, not fabricated numbers or hardcoded chart values.
+
+## 6.15 Notifications and reminders
+
+Provide a notification system for relevant operational events.
+
+Examples:
+
+- Upcoming vehicle returns.
+- Overdue vehicles.
+- Upcoming bookings.
+- Maintenance due.
+- Insurance expiry.
+- Outstanding operational tasks.
+
+External SMS, email or WhatsApp notifications may be introduced after the business owners approve the preferred channels and costs.
+
+Do not assume external notification integrations are already available.
+
+---
+
+# 7. DATABASE DESIGN REQUIREMENTS
+
+Design a properly normalised relational database.
+
+Potential core entities include:
+
+- User.
+- Role.
+- Permission.
+- Vehicle.
+- VehicleOwner.
+- VehicleOwnershipArrangement.
+- Client.
+- Booking.
+- Lease.
+- Payment.
+- PaymentAdjustment.
+- Expense.
+- FinancingRecord.
+- OwnerPayment.
+- MaintenanceRecord.
+- Inspection.
+- Incident.
+- Contract.
+- Document.
+- Notification.
+- AuditLog.
+
+Use appropriate foreign keys and relationships.
+
+### Important relationships
+
+- One client may have multiple bookings.
+- One client may have multiple leases.
+- One vehicle may have multiple bookings over time.
+- One vehicle may have multiple leases over time.
+- One lease may have multiple payment records.
+- One vehicle may have multiple maintenance records.
+- One vehicle may have multiple inspections.
+- One vehicle may have multiple expenses.
+- A vehicle may have ownership and financing arrangements.
+- A client may have multiple incident records.
+- Important system actions may be associated with audit records.
+
+Support historical records rather than overwriting previous business activities.
+
+Use:
+
+- Appropriate database constraints.
+- Unique identifiers.
+- Foreign-key integrity.
+- Indexed frequently queried fields.
+- Decimal data types for money.
+- Timezone-aware timestamps.
+- Database transactions for financial operations.
+
+Do not use floating-point values for financial calculations.
+
+Store money in appropriate fixed-precision decimal fields and display Kenyan shillings as KSh.
+
+The final database schema must be documented and reviewed before full module implementation.
+
+---
+
+# 8. USER INTERFACE AND VISUAL IDENTITY
+
+The interface must look like a genuine, professionally designed commercial software product.
+
+The design must be original, elegant, functional and distinctive.
+
+Avoid generic AI-generated dashboard aesthetics.
+
+Do not copy an existing car rental platform or use repetitive dashboard templates.
+
+## 8.1 Design direction
+
+Create a sophisticated, modern business management interface with:
+
+- A clean light theme.
+- Carefully selected colours.
+- Strong typography.
+- Clear information hierarchy.
+- Generous but controlled spacing.
+- Precise alignment.
+- Consistent components.
+- Elegant tables.
+- Thoughtful forms.
+- Clear status indicators.
+- Subtle interaction feedback.
+- Professional data visualisation.
+
+The product should feel trustworthy, established and suitable for a real vehicle leasing business.
+
+Avoid:
+
+- Excessive gradients.
+- Neon colours.
+- Overused purple and blue AI aesthetics.
+- Excessive glassmorphism.
+- Unnecessary glowing effects.
+- Random decorative illustrations.
+- Excessive rounded cards.
+- Oversized empty dashboard sections.
+- Repetitive generic layouts.
+- Unnecessary animations.
+- Decorative elements that compete with business information.
+
+The interface should prioritise usability and information clarity.
+
+## 8.2 Colour palette
+
+Establish a distinctive light-theme colour system.
+
+Suggested starting palette:
+
+- Primary: Deep midnight navy, #172B3A.
+- Secondary: Slate blue-grey, #536675.
+- Accent: Restrained warm copper, #B87948.
+- Background: Soft warm white, #F7F8F6.
+- Surface: Pure white, #FFFFFF.
+- Primary text: Deep charcoal, #202B33.
+- Secondary text: Muted grey, #75818A.
+- Borders: Soft grey, #E2E7E8.
+- Success: Muted forest green.
+- Warning: Warm amber.
+- Danger: Restrained red.
+
+These are initial design tokens, not an instruction to use every colour everywhere.
+
+Use the accent colour selectively for primary actions and important highlights.
+
+Use status colours consistently.
+
+Maintain accessible text contrast.
+
+## 8.3 Typography
+
+Use professional, highly readable typography.
+
+Suggested combinations:
+
+- Inter for interface typography.
+- Manrope for selected headings.
+
+Alternatively, use another well-considered combination if it improves the visual identity.
+
+Establish a consistent typographic scale for:
+
+- Page titles.
+- Section headings.
+- Body text.
+- Form labels.
+- Table content.
+- Metadata.
+- Financial figures.
+
+Use tabular numerals for financial values and important numerical statistics.
+
+## 8.4 Navigation and layout
+
+Use a clear sidebar and top navigation structure.
+
+The navigation must adapt to the authenticated user's role.
+
+The sidebar should provide logical access to relevant modules.
+
+The top navigation may include:
+
+- Page context.
+- Search where appropriate.
+- Notifications.
+- User profile.
+- Account settings.
+
+Use a consistent layout across modules without forcing every page into the same dashboard template.
+
+## 8.5 Dashboard design
+
+Dashboards must prioritise meaningful business information.
+
+Avoid filling every dashboard with decorative metric cards.
+
+Use an appropriate combination of:
+
+- Summary statistics.
+- Upcoming operational activities.
+- Vehicle status summaries.
+- Relevant tables.
+- Revenue and performance charts.
+- Action reminders.
+- Recent activity.
+
+Administrator and employee dashboards must have genuinely different information priorities.
+
+## 8.6 Tables
+
+Tables are essential to this application.
+
+Design professional data tables with:
+
+- Clear column labels.
+- Proper spacing.
+- Readable typography.
+- Sorting where appropriate.
+- Search.
+- Filtering.
+- Pagination.
+- Status labels.
+- Contextual actions.
+- Empty states.
+- Loading states.
+- Error states.
+
+Avoid unnecessarily dense or visually crowded tables.
+
+Ensure tables work on smaller screens through responsive layouts or controlled horizontal scrolling.
+
+## 8.7 Forms
+
+Design clear, consistent forms.
+
+Use:
+
+- Logical field grouping.
+- Explicit labels.
+- Helpful validation messages.
+- Required-field indicators.
+- Appropriate date and time inputs.
+- Currency formatting.
+- Confirmation steps for sensitive actions.
+- Clear save and cancel actions.
+
+Do not rely on placeholder text as the only field label.
+
+## 8.8 Modals and interactions
+
+Use modals for appropriate contextual tasks.
+
+Examples:
+
+- Adding a client.
+- Registering a vehicle.
+- Creating a booking.
+- Recording a payment.
+- Confirming a return.
+- Recording an inspection.
+
+Do not put excessively complicated forms inside small modals.
+
+Use dedicated pages for workflows that require substantial information.
+
+## 8.9 Responsive design
+
+The application must work across:
+
+- Desktop computers.
+- Laptops.
+- Tablets.
+- Mobile phones.
+
+Implement responsive navigation, adaptable tables, flexible forms and appropriately sized touch targets.
+
+The application should remain usable rather than simply shrinking the desktop interface.
+
+## 8.10 Accessibility
+
+Follow practical WCAG accessibility principles.
+
+Include:
+
+- Semantic HTML.
+- Keyboard navigation.
+- Visible focus states.
+- Accessible form labels.
+- Sufficient colour contrast.
+- Meaningful error messages.
+- Appropriate ARIA attributes.
+- Screen-reader-friendly controls.
+
+---
+
+# 9. CYBERSECURITY AND DATA PROTECTION
+
+Security is a fundamental requirement, not an optional feature.
+
+Design the application with security integrated into the frontend, backend, database, APIs, file storage and deployment infrastructure.
+
+The implementation should follow established secure software development practices and relevant OWASP guidance.
+
+## 9.1 Authentication security
+
+Implement:
+
+- Secure user authentication.
+- Proper password hashing using Django's established password hashers.
+- Secure logout.
+- Password reset with time-limited tokens.
+- Login rate limiting.
+- Protection against brute-force attempts.
+- Session expiration.
+- Secure cookie configuration.
+- Account status management.
+
+Do not store plaintext passwords.
+
+Do not expose passwords or authentication tokens in logs.
+
+Do not hardcode administrator credentials.
+
+## 9.2 Authorisation and access control
+
+Enforce permissions on the backend.
+
+Every protected API operation must verify:
+
+- User authentication.
+- User role.
+- Required permission.
+- Record-level access where applicable.
+
+Prevent employees from accessing confidential owner contracts and financial information by manipulating API requests.
+
+Test direct API access, not just frontend navigation.
+
+Use least-privilege principles.
+
+## 9.3 Protection against common web vulnerabilities
+
+Implement appropriate protections against:
+
+### SQL injection
+
+Use Django ORM and parameterised queries.
+
+Avoid unsafe raw SQL.
+
+Where raw queries are necessary, parameterise inputs correctly.
+
+### Cross-site scripting (XSS)
+
+Escape untrusted content.
+
+Avoid unsafe DOM insertion.
+
+Do not use `innerHTML` with untrusted user input.
+
+Use secure output handling and Content Security Policy where practical.
+
+### Cross-site request forgery (CSRF)
+
+Enable Django CSRF protection.
+
+Validate CSRF tokens for state-changing requests when using session authentication.
+
+### Broken access control
+
+Enforce role and object-level permissions on the backend.
+
+Never assume that hiding a button prevents unauthorised access.
+
+### Cross-site request forgery and session attacks
+
+Use secure cookie settings, appropriate SameSite configuration and session management.
+
+### Insecure direct object references
+
+Verify access permissions whenever a user requests a specific vehicle, client, lease, payment or document by identifier.
+
+### File upload vulnerabilities
+
+Validate:
+
+- File type.
+- File size.
+- File extension.
+- File content where feasible.
+
+Generate safe storage names.
+
+Prevent executable uploads from being served as application code.
+
+Store sensitive documents in private storage.
+
+### Security misconfiguration
+
+Disable Django DEBUG mode in production.
+
+Use secure environment-specific settings.
+
+Do not expose stack traces or internal configuration to users.
+
+### Brute-force attacks
+
+Implement appropriate login throttling and monitoring.
+
+### Sensitive information exposure
+
+Restrict access to financial data, personal information, ownership documents and internal reports.
+
+Do not include confidential information in unnecessary API responses.
+
+## 9.4 Financial security
+
+Financial records require special treatment.
+
+Implement:
+
+- Transactional database operations.
+- Server-side calculation.
+- Payment verification status.
+- Duplicate transaction prevention.
+- Audit logging.
+- Controlled financial adjustments.
+- Restricted financial permissions.
+- Historical payment preservation.
+
+Never trust frontend-supplied financial totals.
+
+Recalculate important balances on the backend.
+
+Do not allow employees to modify confidential vehicle-owner obligations.
+
+## 9.5 Audit logging
+
+Record important actions, including:
+
+- Login and logout events.
+- Failed authentication attempts where appropriate.
+- Vehicle registration and modification.
+- Booking creation and changes.
+- Lease activation and completion.
+- Payment recording.
+- Financial adjustments.
+- Owner payment modifications.
+- Permission changes.
+- Contract access where appropriate.
+- Important document operations.
+
+Audit records should capture:
+
+- User.
+- Action.
+- Affected record.
+- Timestamp.
+- Relevant before-and-after values where appropriate.
+- Additional context needed for accountability.
+
+Do not log passwords, session secrets, access tokens or unnecessary personal information.
+
+Audit records must not be editable by ordinary employees.
+
+## 9.6 Data protection
+
+Protect client information, employee information and business records.
+
+Implement:
+
+- HTTPS.
+- Encryption at rest where supported by the hosting infrastructure.
+- Secure document storage.
+- Restricted file access.
+- Database backups.
+- Recovery procedures.
+- Data retention controls.
+- Secure deletion procedures.
+- Minimal collection of personal information.
+
+Apply relevant Kenyan data protection requirements, including the Data Protection Act, 2019, where applicable.
+
+The business owners must determine the appropriate retention periods and operational data policies.
+
+## 9.7 Cloud security
+
+Production deployment must include:
+
+- HTTPS enforcement.
+- Secure environment variables.
+- Restricted database access.
+- Production-only credentials.
+- Secure file storage.
+- Database backups.
+- Error monitoring.
+- Access logging.
+- Updated dependencies.
+- Appropriate firewall and network restrictions.
+- Secure deployment configuration.
+
+Never commit secrets or production credentials to GitHub.
+
+## 9.8 Security verification
+
+Before release, conduct tests for:
+
+- Unauthorised API access.
+- Privilege escalation.
+- Cross-user data access.
+- SQL injection.
+- XSS.
+- CSRF.
+- File upload abuse.
+- Authentication bypass.
+- Session management weaknesses.
+- Sensitive financial data exposure.
+
+Use automated dependency and vulnerability checks.
+
+Security failures must be corrected before production release.
+
+---
+
+# 10. BUSINESS LOGIC AND DATA INTEGRITY
+
+The application must implement business rules consistently.
+
+## Vehicle availability
+
+A vehicle must not become available solely because its expected return date has passed.
+
+Actual return and inspection must be completed first.
+
+## Booking conflicts
+
+The backend must prevent overlapping confirmed bookings or leases for the same vehicle.
+
+Use appropriate database-level safeguards and transaction handling to prevent concurrent requests from creating conflicts.
+
+## Leasing
+
+A booking and an active lease are separate business records or states.
+
+The system must record actual vehicle collection and return.
+
+## Payments
+
+A recorded payment is not necessarily a verified payment.
+
+Support partial and full payments.
+
+Outstanding balances must be calculated using confirmed financial records.
+
+## Vehicle profitability
+
+Calculate vehicle contribution using approved cost-allocation rules.
+
+Do not confuse rental revenue with business profit.
+
+## Client assessments
+
+Use documented records and evidence.
+
+Do not introduce unsupported automated decisions.
+
+## Vehicle maintenance
+
+A vehicle under maintenance or repair must not be offered as available.
+
+## Historical records
+
+Preserve previous bookings, leases, payments, inspections, expenses and ownership arrangements.
+
+Use controlled updates and audit records.
+
+---
+
+# 11. FRONTEND ENGINEERING REQUIREMENTS
+
+Use clean, modular Vanilla JavaScript.
+
+Organise code by functionality.
+
+Suggested structure:
+
+frontend/
+- css/
+- js/
+- assets/
+- admin/
+- employee/
+- shared/
+
+Use reusable components and utilities for:
+
+- Navigation.
+- Tables.
+- Forms.
+- Modal handling.
+- API communication.
+- Notifications.
+- Validation.
+- Date formatting.
+- Currency formatting.
+- Permission-aware rendering.
+
+Create a central API communication utility.
+
+Handle:
+
+- Loading states.
+- Empty states.
+- API errors.
+- Validation errors.
+- Authentication expiry.
+- Network failures.
+- Successful operations.
+
+Do not hardcode business records into the frontend.
+
+The database must be the source of truth.
+
+Frontend visibility must never replace backend security.
+
+---
+
+# 12. BACKEND ENGINEERING REQUIREMENTS
+
+Organise Django into independent applications.
+
+Suggested applications:
+
+- accounts
+- vehicles
+- clients
+- bookings
+- leasing
+- payments
+- finance
+- maintenance
+- contracts
+- notifications
+- reports
+- audit
+
+Each application should have appropriate:
+
+- Models.
+- Serializers.
+- Views.
+- URLs.
+- Permissions.
+- Business services.
+- Tests.
+
+Use a custom Django user model from the beginning.
+
+Implement business logic in reusable backend services rather than placing complex calculations directly inside API views.
+
+Use database transactions for sensitive multi-record operations.
+
+Use consistent API responses and meaningful HTTP status codes.
+
+Document API endpoints.
+
+---
+
+# 13. TESTING AND QUALITY ASSURANCE
+
+The prototype must be functionally testable.
+
+Do not create buttons that only look interactive.
+
+Every implemented action must perform its intended operation or clearly communicate that the functionality is not yet available.
+
+Create tests for:
+
+### Authentication
+
+- Successful login.
+- Invalid login.
+- Logout.
+- Password reset.
+- Unauthorised requests.
+
+### Permissions
+
+- Administrator access.
+- Employee restrictions.
+- Developer technical access.
+- Confidential document access.
+
+### Vehicles
+
+- Vehicle creation.
+- Vehicle updates.
+- Status transitions.
+- Maintenance restrictions.
+
+### Bookings
+
+- Successful booking.
+- Overlapping booking rejection.
+- Vehicle availability validation.
+
+### Leasing
+
+- Lease activation.
+- Collection recording.
+- Expected return.
+- Actual return.
+- Inspection completion.
+
+### Payments
+
+- Full payment.
+- Partial payment.
+- Outstanding balance.
+- Duplicate reference.
+- Payment verification.
+- Financial adjustment.
+
+### Profitability
+
+- Revenue calculations.
+- Owner payments.
+- Expense allocation.
+- Financing costs.
+- Period comparisons.
+
+### Documents
+
+- Secure upload.
+- File validation.
+- Permission-restricted downloads.
+
+### User experience
+
+- Responsive layouts.
+- Navigation.
+- Forms.
+- Loading states.
+- Error states.
+- Empty states.
+
+Use Django's testing tools and Django REST Framework's API testing capabilities.
+
+---
+
+# 14. PROJECT IMPLEMENTATION PHASES
+
+Develop the system progressively while preserving the complete product vision.
+
+## Phase 1: Requirements and foundation
+
+- Confirm outstanding business rules.
+- Finalise database architecture.
+- Establish the project structure.
+- Configure Django.
+- Configure PostgreSQL or the confirmed database.
+- Establish the frontend foundation.
+- Configure Git and GitHub.
+
+## Phase 2: Authentication and permissions
+
+- Custom user model.
+- Administrator accounts.
+- Employee accounts.
+- Role-based access control.
+- Login and logout.
+- Permission enforcement.
+- Audit logging foundation.
+
+## Phase 3: Core operations
+
+- Vehicle management.
+- Client management.
+- Booking management.
+- Leasing management.
+- Vehicle availability.
+- Collection and return workflows.
+
+## Phase 4: Financial management
+
+- Payment recording.
+- Outstanding balances.
+- Expenses.
+- Owner payments.
+- Financing records.
+- Vehicle profitability.
+- Financial reports.
+
+## Phase 5: Advanced operations
+
+- Maintenance.
+- Repairs.
+- Insurance tracking.
+- Vehicle inspections.
+- Damage reporting.
+- Incident management.
+- Contracts.
+- Document storage.
+- Notifications.
+
+## Phase 6: Reporting and analytics
+
+- Administrator dashboard.
+- Employee dashboard.
+- Vehicle performance.
+- Revenue analysis.
+- Expense reporting.
+- Profitability comparisons.
+- Operational reporting.
+
+## Phase 7: Testing and deployment
+
+- Integration testing.
+- Security testing.
+- Financial validation.
+- User acceptance testing.
+- Cloud deployment.
+- Database backups.
+- Monitoring.
+- User training.
+
+The complete system should be developed in stages, but the underlying architecture must accommodate every confirmed module from the beginning.
+
+---
+
+# 15. PROJECT STRUCTURE
+
+Use a clean and maintainable repository structure.
+
+Suggested organisation:
+
+car-leasing-management/
+│
+├── frontend/
+│   ├── admin/
+│   ├── employee/
+│   ├── css/
+│   ├── js/
+│   └── assets/
+│
+├── backend/
+│   ├── config/
+│   ├── accounts/
+│   ├── vehicles/
+│   ├── clients/
+│   ├── bookings/
+│   ├── leasing/
+│   ├── payments/
+│   ├── finance/
+│   ├── maintenance/
+│   ├── contracts/
+│   ├── notifications/
+│   ├── reports/
+│   └── audit/
+│
+├── tests/
+├── docs/
+├── .env.example
+├── .gitignore
+└── README.md
+
+Adapt the structure when technically justified, without sacrificing separation of concerns.
+
+---
+
+# 16. PROTOTYPE DATA AND DEMONSTRATION REQUIREMENTS
+
+The prototype should be capable of demonstrating realistic business workflows.
+
+Where actual business records are not yet available, use clearly labelled demonstration data.
+
+Do not represent invented information as genuine business records.
+
+Demonstration data should cover:
+
+- Multiple vehicles.
+- Different vehicle statuses.
+- New and returning clients.
+- Upcoming bookings.
+- Active leases.
+- Overdue vehicles.
+- Partial payments.
+- Outstanding balances.
+- Maintenance records.
+- Vehicle expenses.
+- Vehicle ownership arrangements.
+- Vehicle profitability examples.
+
+The example in the business proposal may be used for demonstration:
+
+Rental revenue: KSh 20,000.
+
+Owner payment: KSh 12,000.
+
+Other expenses: KSh 5,000.
+
+Remaining contribution: KSh 3,000.
+
+Label this as illustrative demonstration data.
+
+Do not invent real customer names, actual vehicle ownership agreements, approved pricing policies or business financial information.
+
+Provide a safe way to reset demonstration data.
+
+---
+
+# 17. MISSING REQUIREMENTS AND BUSINESS DECISIONS
+
+Do not silently invent missing requirements.
+
+Maintain a documented list of unresolved decisions.
+
+The following require confirmation from Harold and Victor:
+
+1. Initial feature priorities.
+2. Development budget.
+3. Delivery timeline.
+4. Exact employee roles and permissions.
+5. Vehicle ownership and financing arrangements.
+6. Vehicle-owner payment calculation rules.
+7. Vehicle profitability methodology.
+8. Rental pricing.
+9. Deposits.
+10. Long-duration rental negotiations.
+11. Late-return grace periods.
+12. Late-return hourly charges.
+13. Exceptions to rental rules.
+14. Client assessment criteria.
+15. Manual or automated payment verification.
+16. M-Pesa integration scope.
+17. Bank integration scope.
+18. Public-facing website requirements.
+19. Customer-facing online booking requirements.
+20. Notification channels.
+21. Contract templates and approved wording.
+22. Document retention policies.
+23. Data backup and recovery expectations.
+24. Specific cloud hosting provider.
+25. Database selection if PostgreSQL is not adopted.
+
+Where a decision is missing:
+
+- Identify the gap.
+- Document its effect on development.
+- Avoid inventing a business rule.
+- Implement only the confirmed functionality.
+- Use configurable placeholders when appropriate.
+- Request clarification before implementing irreversible or financially consequential decisions.
+
+---
+
+# 18. EXPECTED BUSINESS OUTCOMES
+
+The finished platform should provide:
+
+- Improved operational efficiency.
+- Centralised business records.
+- Better vehicle utilisation.
+- Reduced double-bookings.
+- More reliable customer service.
+- Accurate payment tracking.
+- Better financial visibility.
+- Vehicle-level profitability analysis.
+- Improved ownership and financing oversight.
+- Better maintenance planning.
+- Improved customer history management.
+- Stronger information confidentiality.
+- Better business accountability.
+- More informed management decisions.
+
+---
+
+# 19. FINAL DESIGN AND ENGINEERING QUALITY STANDARD
+
+The final system must satisfy the following principles.
+
+### Product quality
+
+- Professional commercial-product appearance.
+- Distinctive visual identity.
+- Consistent design language.
+- Clear navigation.
+- Excellent usability.
+- Responsive behaviour.
+- Accessible components.
+
+### Functional quality
+
+- Connected modules.
+- Real database operations.
+- Working CRUD functionality.
+- Reliable business workflows.
+- Accurate calculations.
+- Proper validation.
+- Useful reporting.
+- No fake interactive controls.
+
+### Engineering quality
+
+- Modular architecture.
+- Maintainable code.
+- Clear naming conventions.
+- Reusable components.
+- Documented APIs.
+- Proper database relationships.
+- Automated tests.
+- Controlled deployment.
+
+### Security quality
+
+- Backend-enforced permissions.
+- Secure authentication.
+- Protected financial records.
+- Secure document handling.
+- Audit logging.
+- Input validation.
+- Protection against common vulnerabilities.
+- Secure cloud configuration.
+- Backup and recovery procedures.
+
+### Design quality
+
+The application must look like a product that a real business would confidently use every day.
+
+It must not resemble a generic AI-generated admin template.
+
+Every screen must have a clear purpose.
+
+Every visual component must support a business task.
+
+Every interaction must be meaningful.
+
+---
+
+# 20. EXECUTION INSTRUCTIONS TO THE AI CODING AGENT
+
+Follow this implementation process.
+
+## Step 1: Analyse
+
+Study the entire specification.
+
+Identify the business entities, workflows, dependencies, roles, permissions and unresolved decisions.
+
+Do not immediately generate code without understanding the system.
+
+## Step 2: Plan
+
+Produce:
+
+- System architecture.
+- Database entity relationship diagram.
+- Database schema.
+- Role and permission matrix.
+- Module breakdown.
+- API specification.
+- Frontend navigation structure.
+- Design system.
+- Development sequence.
+
+## Step 3: Establish the foundation
+
+Create the project repository, backend, database configuration, frontend structure and environment settings.
+
+## Step 4: Implement the system
+
+Build the modules progressively.
+
+Maintain consistency across the entire application.
+
+Connect the frontend to real backend endpoints.
+
+Implement backend business rules and security alongside the relevant features.
+
+## Step 5: Validate
+
+Test the workflows, database relationships, access restrictions, calculations and user experience.
+
+Correct defects before proceeding.
+
+## Step 6: Prepare the prototype
+
+Deliver a coherent, usable application with:
+
+- Functional navigation.
+- Working authentication.
+- Role-specific interfaces.
+- Connected business modules.
+- Realistic demonstration data.
+- Working forms and tables.
+- Operational workflows.
+- Financial calculations.
+- Responsive layouts.
+- Security controls.
+
+## Step 7: Document
+
+Provide:
+
+- README.
+- Installation instructions.
+- Environment configuration guide.
+- Database setup instructions.
+- API documentation.
+- User role documentation.
+- Testing instructions.
+- Deployment instructions.
+- Outstanding business decisions.
+
+## IMPORTANT EXECUTION RULES
+
+1. Do not omit any confirmed requirement in this specification.
+2. Do not replace the specified Vanilla JavaScript frontend with an unapproved framework.
+3. Do not build only a static visual prototype when functional backend operations are expected.
+4. Do not fabricate business rules, financial calculations or ownership arrangements.
+5. Do not hardcode sensitive information.
+6. Do not expose confidential information through APIs.
+7. Do not rely on frontend-only security.
+8. Do not create non-functional buttons or decorative controls pretending to be features.
+9. Do not duplicate business logic across frontend and backend.
+10. Do not compromise financial accuracy for visual convenience.
+11. Do not mark expected vehicle returns as actual returns.
+12. Do not confuse rental revenue with business profitability.
+13. Do not treat recorded payments as verified payments.
+14. Do not sacrifice maintainability for speed.
+15. Do not proceed with unresolved high-impact business rules by making unsupported assumptions.
+
+When a requirement is ambiguous, document the ambiguity and request clarification.
+
+**FINAL DIRECTIVE:**
+
+Build a complete, professionally designed and technically sound Car Leasing Management System that reflects the actual business requirements of Harold and Victor.
+
+The objective is not merely to produce an attractive interface. It is to create a dependable business platform in which vehicle operations, clients, bookings, leases, payments, ownership arrangements, expenses, profitability, maintenance and administration work together accurately and securely.
+
+Treat the specification as the primary source of truth throughout the development process.
+
+Prioritise business accuracy, security, usability, visual originality and long-term maintainability.
