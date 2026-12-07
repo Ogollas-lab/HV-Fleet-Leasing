@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { DbClient } from './db-adapter.ts';
 import type { AuthenticatedUser, UnresolvedDecision } from './types.ts';
 
 export const UNRESOLVED_DECISIONS: UnresolvedDecision[] = [
@@ -24,13 +24,13 @@ export const UNRESOLVED_DECISIONS: UnresolvedDecision[] = [
   { id: 20, topic: 'External notification channels (SMS / WhatsApp / Email)', category: 'TECHNICAL', impact: 'Provider selection, sender ID, and per-message cost approval.', currentPlaceholder: 'In-app operational notifications only (no unapproved SMS/WhatsApp spend)', owner: 'Harold & Victor', status: 'PENDING_CONFIRMATION' },
   { id: 21, topic: 'Contract templates & legally approved wording', category: 'LEGAL', impact: 'Legally binding client lease and vehicle-owner agreements.', currentPlaceholder: 'Placeholder template + secure file upload/download', owner: 'Harold & Victor', status: 'PENDING_CONFIRMATION' },
   { id: 22, topic: 'Document retention & Data Protection Act 2019 policies', category: 'LEGAL', impact: 'Retention schedules for client IDs, licenses, and financial ledgers.', currentPlaceholder: 'Historical preservation with audit trails; retention period configurable', owner: 'Harold & Victor', status: 'PENDING_CONFIRMATION' },
-  { id: 23, topic: 'Data backup & recovery expectations (RPO / RTO)', category: 'TECHNICAL', impact: 'Automated daily off-site snapshots and restore testing cadence.', currentPlaceholder: 'SQLite WAL persistence; cloud snapshot schedule pending host choice', owner: 'Harold & Victor', status: 'PENDING_CONFIRMATION' },
-  { id: 24, topic: 'Specific cloud hosting provider', category: 'TECHNICAL', impact: 'Deployment target (AWS, GCP, DigitalOcean, Azure) and region.', currentPlaceholder: 'Portable Node/Express + Relational DB architecture', owner: 'Harold & Victor', status: 'PENDING_CONFIRMATION' },
-  { id: 25, topic: 'Final production database engine confirmation', category: 'TECHNICAL', impact: 'PostgreSQL (recommended) vs MySQL.', currentPlaceholder: 'Normalized relational SQL schema (PostgreSQL-ready)', owner: 'Harold & Victor', status: 'PENDING_CONFIRMATION' },
+  { id: 23, topic: 'Data backup & recovery expectations (RPO / RTO)', category: 'TECHNICAL', impact: 'Automated daily off-site snapshots and restore testing cadence.', currentPlaceholder: 'PostgreSQL / SQLite persistence; snapshot schedule managed per host', owner: 'Harold & Victor', status: 'PENDING_CONFIRMATION' },
+  { id: 24, topic: 'Specific cloud hosting provider', category: 'TECHNICAL', impact: 'Deployment target (AWS, GCP, DigitalOcean, Azure) and region.', currentPlaceholder: 'Portable Node/Express + Supabase PostgreSQL architecture', owner: 'Harold & Victor', status: 'PENDING_CONFIRMATION' },
+  { id: 25, topic: 'Final production database engine confirmation', category: 'TECHNICAL', impact: 'PostgreSQL (recommended) vs MySQL.', currentPlaceholder: 'Supabase PostgreSQL (with SQLite local fallback)', owner: 'Harold & Victor', status: 'PENDING_CONFIRMATION' },
 ];
 
-export function writeAuditLog(
-  db: DatabaseSync,
+export async function writeAuditLog(
+  db: DbClient,
   params: {
     user?: AuthenticatedUser | null;
     usernameSnapshot?: string;
@@ -43,19 +43,20 @@ export function writeAuditLog(
     contextNote?: string;
     ipAddress?: string;
   }
-): void {
+): Promise<void> {
   const userId = params.user?.id ?? null;
   const username = params.user?.username ?? params.usernameSnapshot ?? 'ANONYMOUS';
   const role = params.user?.role ?? params.roleSnapshot ?? 'NONE';
   const beforeJson = params.beforeObj !== undefined ? JSON.stringify(params.beforeObj) : null;
   const afterJson = params.afterObj !== undefined ? JSON.stringify(params.afterObj) : null;
 
-  db.prepare(`
+  await db.run(
+    `
     INSERT INTO audit_logs (
       user_id, username_snapshot, user_role_snapshot, action,
       entity_type, entity_id, before_json, after_json, context_note, ip_address
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
+    `,
     userId,
     username,
     role,
@@ -69,17 +70,18 @@ export function writeAuditLog(
   );
 }
 
-export function checkVehicleSchedulingConflict(
-  db: DatabaseSync,
+export async function checkVehicleSchedulingConflict(
+  db: DbClient,
   vehicleId: number,
   collectionAt: string,
   expectedReturnAt: string,
   excludeBookingId?: number,
   excludeLeaseId?: number
-): { hasConflict: boolean; reason?: string } {
-  const vehicle = db.prepare('SELECT id, registration_number, status FROM vehicles WHERE id = ?').get(vehicleId) as
-    | { id: number; registration_number: string; status: string }
-    | undefined;
+): Promise<{ hasConflict: boolean; reason?: string }> {
+  const vehicle = await db.queryOne<{ id: number; registration_number: string; status: string }>(
+    'SELECT id, registration_number, status FROM vehicles WHERE id = ?',
+    vehicleId
+  );
 
   if (!vehicle) {
     return { hasConflict: true, reason: 'Selected vehicle does not exist.' };
@@ -92,8 +94,12 @@ export function checkVehicleSchedulingConflict(
     };
   }
 
-  // Overlap condition: existing.collection_at < new.expected_return_at AND existing.expected_return_at > new.collection_at
-  const overlappingBooking = db.prepare(`
+  const overlappingBooking = await db.queryOne<{
+    booking_ref: string;
+    collection_at: string;
+    expected_return_at: string;
+  }>(
+    `
     SELECT booking_ref, collection_at, expected_return_at
     FROM bookings
     WHERE vehicle_id = ?
@@ -102,9 +108,12 @@ export function checkVehicleSchedulingConflict(
       AND collection_at < ?
       AND expected_return_at > ?
     LIMIT 1
-  `).get(vehicleId, excludeBookingId ?? -1, expectedReturnAt, collectionAt) as
-    | { booking_ref: string; collection_at: string; expected_return_at: string }
-    | undefined;
+    `,
+    vehicleId,
+    excludeBookingId ?? -1,
+    expectedReturnAt,
+    collectionAt
+  );
 
   if (overlappingBooking) {
     return {
@@ -113,7 +122,13 @@ export function checkVehicleSchedulingConflict(
     };
   }
 
-  const overlappingLease = db.prepare(`
+  const overlappingLease = await db.queryOne<{
+    lease_ref: string;
+    status: string;
+    collection_at: string;
+    expected_return_at: string;
+  }>(
+    `
     SELECT lease_ref, status, collection_at, expected_return_at
     FROM leases
     WHERE vehicle_id = ?
@@ -122,9 +137,12 @@ export function checkVehicleSchedulingConflict(
       AND collection_at < ?
       AND expected_return_at > ?
     LIMIT 1
-  `).get(vehicleId, excludeLeaseId ?? -1, expectedReturnAt, collectionAt) as
-    | { lease_ref: string; status: string; collection_at: string; expected_return_at: string }
-    | undefined;
+    `,
+    vehicleId,
+    excludeLeaseId ?? -1,
+    expectedReturnAt,
+    collectionAt
+  );
 
   if (overlappingLease) {
     return {
@@ -143,16 +161,20 @@ export function checkVehicleSchedulingConflict(
   return { hasConflict: false };
 }
 
-export function computeLeaseFinancials(db: DatabaseSync, leaseId: number): {
+export async function computeLeaseFinancials(
+  db: DbClient,
+  leaseId: number
+): Promise<{
   agreedChargeCents: number;
   verifiedPaidCents: number;
   unverifiedRecordedCents: number;
   adjustmentsCents: number;
   outstandingBalanceCents: number;
-} {
-  const lease = db.prepare('SELECT agreed_charge_cents FROM leases WHERE id = ?').get(leaseId) as
-    | { agreed_charge_cents: number }
-    | undefined;
+}> {
+  const lease = await db.queryOne<{ agreed_charge_cents: number }>(
+    'SELECT agreed_charge_cents FROM leases WHERE id = ?',
+    leaseId
+  );
 
   if (!lease) {
     return {
@@ -164,56 +186,87 @@ export function computeLeaseFinancials(db: DatabaseSync, leaseId: number): {
     };
   }
 
-  const verifiedRow = db.prepare(`
+  const verifiedRow = (await db.queryOne<{ total: number }>(
+    `
     SELECT COALESCE(SUM(amount_paid_cents), 0) AS total
     FROM payments
     WHERE lease_id = ? AND verification_status = 'VERIFIED'
-  `).get(leaseId) as { total: number };
+    `,
+    leaseId
+  )) ?? { total: 0 };
 
-  const unverifiedRow = db.prepare(`
+  const unverifiedRow = (await db.queryOne<{ total: number }>(
+    `
     SELECT COALESCE(SUM(amount_paid_cents), 0) AS total
     FROM payments
     WHERE lease_id = ? AND verification_status = 'RECORDED_UNVERIFIED'
-  `).get(leaseId) as { total: number };
+    `,
+    leaseId
+  )) ?? { total: 0 };
 
-  const adjRow = db.prepare(`
+  const adjRow = (await db.queryOne<{ total: number }>(
+    `
     SELECT COALESCE(SUM(pa.amount_delta_cents), 0) AS total
     FROM payment_adjustments pa
     JOIN payments p ON p.id = pa.payment_id
     WHERE p.lease_id = ?
-  `).get(leaseId) as { total: number };
+    `,
+    leaseId
+  )) ?? { total: 0 };
 
-  // Positive DAMAGE_CHARGE increases charge; negative REVERSAL reduces verified paid
-  const effectiveVerified = Math.max(0, verifiedRow.total + adjRow.total);
-  const outstandingBalanceCents = Math.max(0, lease.agreed_charge_cents - effectiveVerified);
+  const agreedCharge = Number(lease.agreed_charge_cents);
+  const verifiedTotal = Number(verifiedRow.total);
+  const unverifiedTotal = Number(unverifiedRow.total);
+  const adjTotal = Number(adjRow.total);
+  const effectiveVerified = Math.max(0, verifiedTotal + adjTotal);
+  const outstandingBalanceCents = Math.max(0, agreedCharge - effectiveVerified);
 
   return {
-    agreedChargeCents: lease.agreed_charge_cents,
+    agreedChargeCents: agreedCharge,
     verifiedPaidCents: effectiveVerified,
-    unverifiedRecordedCents: unverifiedRow.total,
-    adjustmentsCents: adjRow.total,
+    unverifiedRecordedCents: unverifiedTotal,
+    adjustmentsCents: adjTotal,
     outstandingBalanceCents,
   };
 }
 
-export function computeVehicleProfitability(db: DatabaseSync, vehicleId: number) {
-  const revenueRow = db.prepare(`
+export async function computeVehicleProfitability(db: DbClient, vehicleId: number) {
+  const revenueRow = (await db.queryOne<{
+    verified_revenue_cents: number;
+    pending_revenue_cents: number;
+  }>(
+    `
     SELECT
       COALESCE(SUM(CASE WHEN p.verification_status = 'VERIFIED' THEN p.amount_paid_cents ELSE 0 END), 0) AS verified_revenue_cents,
       COALESCE(SUM(CASE WHEN p.verification_status = 'RECORDED_UNVERIFIED' THEN p.amount_paid_cents ELSE 0 END), 0) AS pending_revenue_cents
     FROM payments p
     WHERE p.vehicle_id = ?
-  `).get(vehicleId) as { verified_revenue_cents: number; pending_revenue_cents: number };
+    `,
+    vehicleId
+  )) ?? { verified_revenue_cents: 0, pending_revenue_cents: 0 };
 
-  const ownerRow = db.prepare(`
+  const ownerRow = (await db.queryOne<{
+    owner_due_total_cents: number;
+    owner_paid_cents: number;
+  }>(
+    `
     SELECT
       COALESCE(SUM(amount_due_cents), 0) AS owner_due_total_cents,
       COALESCE(SUM(amount_paid_cents), 0) AS owner_paid_cents
     FROM owner_payments
     WHERE vehicle_id = ?
-  `).get(vehicleId) as { owner_due_total_cents: number; owner_paid_cents: number };
+    `,
+    vehicleId
+  )) ?? { owner_due_total_cents: 0, owner_paid_cents: 0 };
 
-  const expensesRow = db.prepare(`
+  const expensesRow = (await db.queryOne<{
+    maintenance_repair_cents: number;
+    insurance_cents: number;
+    financing_cents: number;
+    operating_cents: number;
+    total_expenses_cents: number;
+  }>(
+    `
     SELECT
       COALESCE(SUM(CASE WHEN is_reversed = 0 AND category IN ('MAINTENANCE', 'REPAIR') THEN amount_cents ELSE 0 END), 0) AS maintenance_repair_cents,
       COALESCE(SUM(CASE WHEN is_reversed = 0 AND category = 'INSURANCE' THEN amount_cents ELSE 0 END), 0) AS insurance_cents,
@@ -222,69 +275,95 @@ export function computeVehicleProfitability(db: DatabaseSync, vehicleId: number)
       COALESCE(SUM(CASE WHEN is_reversed = 0 THEN amount_cents ELSE 0 END), 0) AS total_expenses_cents
     FROM expenses
     WHERE vehicle_id = ?
-  `).get(vehicleId) as {
-    maintenance_repair_cents: number;
-    insurance_cents: number;
-    financing_cents: number;
-    operating_cents: number;
-    total_expenses_cents: number;
+    `,
+    vehicleId
+  )) ?? {
+    maintenance_repair_cents: 0,
+    insurance_cents: 0,
+    financing_cents: 0,
+    operating_cents: 0,
+    total_expenses_cents: 0,
   };
 
-  const totalCostsAndObligationsCents = ownerRow.owner_due_total_cents + expensesRow.total_expenses_cents;
-  const netContributionCents = revenueRow.verified_revenue_cents - totalCostsAndObligationsCents;
+  const verifiedRevenueCents = Number(revenueRow.verified_revenue_cents);
+  const pendingRevenueCents = Number(revenueRow.pending_revenue_cents);
+  const ownerObligationsCents = Number(ownerRow.owner_due_total_cents);
+  const ownerPaidCents = Number(ownerRow.owner_paid_cents);
+  const maintenanceRepairCents = Number(expensesRow.maintenance_repair_cents);
+  const insuranceCents = Number(expensesRow.insurance_cents);
+  const financingCents = Number(expensesRow.financing_cents);
+  const operatingCents = Number(expensesRow.operating_cents);
+  const totalExpensesCents = Number(expensesRow.total_expenses_cents);
+
+  const totalCostsAndObligationsCents = ownerObligationsCents + totalExpensesCents;
+  const netContributionCents = verifiedRevenueCents - totalCostsAndObligationsCents;
 
   return {
-    verifiedRevenueCents: revenueRow.verified_revenue_cents,
-    pendingRevenueCents: revenueRow.pending_revenue_cents,
-    ownerObligationsCents: ownerRow.owner_due_total_cents,
-    ownerPaidCents: ownerRow.owner_paid_cents,
-    ownerOutstandingCents: Math.max(0, ownerRow.owner_due_total_cents - ownerRow.owner_paid_cents),
-    maintenanceRepairCents: expensesRow.maintenance_repair_cents,
-    insuranceCents: expensesRow.insurance_cents,
-    financingCents: expensesRow.financing_cents,
-    operatingCents: expensesRow.operating_cents,
-    totalExpensesCents: expensesRow.total_expenses_cents,
+    verifiedRevenueCents,
+    pendingRevenueCents,
+    ownerObligationsCents,
+    ownerPaidCents,
+    ownerOutstandingCents: Math.max(0, ownerObligationsCents - ownerPaidCents),
+    maintenanceRepairCents,
+    insuranceCents,
+    financingCents,
+    operatingCents,
+    totalExpensesCents,
     totalCostsAndObligationsCents,
     netContributionCents,
   };
 }
 
-export function refreshOperationalStatusesAndNotifications(db: DatabaseSync): void {
+export async function refreshOperationalStatusesAndNotifications(db: DbClient): Promise<void> {
   const nowIso = new Date().toISOString();
   const todayDate = nowIso.slice(0, 10);
   const in14Days = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
   const in30Days = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
   const in2DaysIso = new Date(Date.now() + 2 * 86400000).toISOString();
 
-  // Transition ACTIVE leases past expected_return_at to OVERDUE (NEVER auto-return!)
-  const newlyOverdue = db.prepare(`
+  const newlyOverdue = await db.queryAll<{
+    id: number;
+    lease_ref: string;
+    vehicle_id: number;
+    expected_return_at: string;
+  }>(
+    `
     SELECT id, lease_ref, vehicle_id, expected_return_at
     FROM leases
     WHERE status = 'ACTIVE' AND expected_return_at < ?
-  `).all(nowIso) as Array<{ id: number; lease_ref: string; vehicle_id: number; expected_return_at: string }>;
+    `,
+    nowIso
+  );
 
   for (const lease of newlyOverdue) {
-    db.prepare("UPDATE leases SET status = 'OVERDUE' WHERE id = ?").run(lease.id);
-    db.prepare("UPDATE vehicles SET status = 'OVERDUE' WHERE id = ? AND status = 'LEASED'").run(lease.vehicle_id);
+    await db.run("UPDATE leases SET status = 'OVERDUE' WHERE id = ?", lease.id);
+    await db.run("UPDATE vehicles SET status = 'OVERDUE' WHERE id = ? AND status = 'LEASED'", lease.vehicle_id);
   }
 
-  const insertNotif = db.prepare(`
-    INSERT OR IGNORE INTO notifications (
+  const insertNotifSql = `
+    INSERT INTO notifications (
       target_role, category, severity, title, message, entity_type, entity_id, dedupe_key
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `);
+    ON CONFLICT (dedupe_key) DO NOTHING
+  `;
 
-  // Overdue lease alerts
-  const overdueLeases = db.prepare(`
+  const overdueLeases = await db.queryAll<{
+    id: number;
+    lease_ref: string;
+    registration_number: string;
+    full_name: string;
+    expected_return_at: string;
+  }>(`
     SELECT l.id, l.lease_ref, v.registration_number, c.full_name, l.expected_return_at
     FROM leases l
     JOIN vehicles v ON v.id = l.vehicle_id
     JOIN clients c ON c.id = l.client_id
     WHERE l.status = 'OVERDUE'
-  `).all() as Array<{ id: number; lease_ref: string; registration_number: string; full_name: string; expected_return_at: string }>;
+  `);
 
   for (const row of overdueLeases) {
-    insertNotif.run(
+    await db.run(
+      insertNotifSql,
       'ALL',
       'OVERDUE',
       'CRITICAL',
@@ -296,17 +375,27 @@ export function refreshOperationalStatusesAndNotifications(db: DatabaseSync): vo
     );
   }
 
-  // Upcoming returns within 48 hours
-  const upcomingReturns = db.prepare(`
+  const upcomingReturns = await db.queryAll<{
+    id: number;
+    lease_ref: string;
+    registration_number: string;
+    full_name: string;
+    expected_return_at: string;
+  }>(
+    `
     SELECT l.id, l.lease_ref, v.registration_number, c.full_name, l.expected_return_at
     FROM leases l
     JOIN vehicles v ON v.id = l.vehicle_id
     JOIN clients c ON c.id = l.client_id
     WHERE l.status = 'ACTIVE' AND l.expected_return_at >= ? AND l.expected_return_at <= ?
-  `).all(nowIso, in2DaysIso) as Array<{ id: number; lease_ref: string; registration_number: string; full_name: string; expected_return_at: string }>;
+    `,
+    nowIso,
+    in2DaysIso
+  );
 
   for (const row of upcomingReturns) {
-    insertNotif.run(
+    await db.run(
+      insertNotifSql,
       'ALL',
       'UPCOMING_RETURN',
       'INFO',
@@ -318,16 +407,24 @@ export function refreshOperationalStatusesAndNotifications(db: DatabaseSync): vo
     );
   }
 
-  // Insurance expiry reminders within 30 days
-  const expiringIns = db.prepare(`
+  const expiringIns = await db.queryAll<{
+    id: number;
+    registration_number: string;
+    insurance_provider: string;
+    insurance_expiry_date: string;
+  }>(
+    `
     SELECT id, registration_number, insurance_provider, insurance_expiry_date
     FROM vehicles
     WHERE insurance_expiry_date <= ?
-  `).all(in30Days) as Array<{ id: number; registration_number: string; insurance_provider: string; insurance_expiry_date: string }>;
+    `,
+    in30Days
+  );
 
   for (const v of expiringIns) {
     const severity = v.insurance_expiry_date <= in14Days ? 'WARNING' : 'INFO';
-    insertNotif.run(
+    await db.run(
+      insertNotifSql,
       'ALL',
       'INSURANCE_EXPIRY',
       severity,
@@ -339,16 +436,24 @@ export function refreshOperationalStatusesAndNotifications(db: DatabaseSync): vo
     );
   }
 
-  // Maintenance due reminders within 14 days
-  const dueMaint = db.prepare(`
+  const dueMaint = await db.queryAll<{
+    id: number;
+    registration_number: string;
+    title: string;
+    scheduled_date: string;
+  }>(
+    `
     SELECT m.id, v.registration_number, m.title, m.scheduled_date
     FROM maintenance_records m
     JOIN vehicles v ON v.id = m.vehicle_id
     WHERE m.status IN ('UPCOMING', 'IN_PROGRESS') AND m.scheduled_date <= ?
-  `).all(in14Days) as Array<{ id: number; registration_number: string; title: string; scheduled_date: string }>;
+    `,
+    in14Days
+  );
 
   for (const m of dueMaint) {
-    insertNotif.run(
+    await db.run(
+      insertNotifSql,
       'ALL',
       'MAINTENANCE_DUE',
       m.scheduled_date <= todayDate ? 'WARNING' : 'INFO',
@@ -360,15 +465,19 @@ export function refreshOperationalStatusesAndNotifications(db: DatabaseSync): vo
     );
   }
 
-  // Unverified payment reminders for Admin
-  const unverifiedPayments = db.prepare(`
+  const unverifiedPayments = await db.queryAll<{
+    id: number;
+    payment_ref: string;
+    external_reference: string;
+  }>(`
     SELECT id, payment_ref, external_reference
     FROM payments
     WHERE verification_status = 'RECORDED_UNVERIFIED'
-  `).all() as Array<{ id: number; payment_ref: string; external_reference: string }>;
+  `);
 
   for (const p of unverifiedPayments) {
-    insertNotif.run(
+    await db.run(
+      insertNotifSql,
       'ADMIN',
       'PAYMENT_PENDING',
       'WARNING',

@@ -171,8 +171,8 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
   // Detail View
   if (selectedId !== null) {
     return (
-      <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <button
             type="button"
             onClick={() => {
@@ -180,7 +180,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
               setDetail(null);
               setActionError(null);
             }}
-            className="inline-flex items-center gap-2 text-sm font-medium text-[#172B3A] hover:text-[#B87948] min-h-[44px] self-start"
+            className="inline-flex items-center gap-2 text-sm font-medium text-[#172B3A] hover:text-[#B87948] min-h-[38px] self-start"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Back to Vehicle Register</span>
@@ -193,7 +193,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 setActionError(null);
                 setStatusModalOpen(true);
               }}
-              className="h-10 px-4 bg-[#172B3A] hover:bg-[#223d52] text-white rounded-md text-sm font-medium whitespace-nowrap self-start sm:self-auto"
+              className="h-9 px-3.5 bg-[#172B3A] hover:bg-[#223d52] text-white rounded-md text-xs sm:text-sm font-medium whitespace-nowrap self-start sm:self-auto"
             >
               Update Status &amp; Mileage
             </button>
@@ -201,24 +201,24 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
         </div>
 
         {detailLoading || !detail ? (
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-8 text-sm text-[#75818A]">
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-sm text-[#75818A]">
             Loading vehicle dossier...
           </div>
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-4">
             {/* Hero Summary */}
-            <div className="bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-              <div className="lg:col-span-5">
+            <div className="bg-white border border-[#E2E7E8] rounded-md p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+              <div className="lg:col-span-4">
                 <VehicleIllustration
                   category={detail.vehicle.category}
                   registrationNumber={detail.vehicle.registration_number}
                   color={detail.vehicle.color}
                 />
               </div>
-              <div className="lg:col-span-7 space-y-4">
+              <div className="lg:col-span-8 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h2 className="text-xl sm:text-2xl font-display font-bold text-[#172B3A]">
+                    <h2 className="text-lg sm:text-xl font-display font-bold text-[#172B3A]">
                       {detail.vehicle.year} {detail.vehicle.make} {detail.vehicle.model}
                     </h2>
                     <div className="text-xs text-[#75818A] font-mono-num mt-0.5">
@@ -228,7 +228,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                   <StatusBadge status={detail.vehicle.status} />
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-[#E2E7E8]">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2.5 border-t border-[#E2E7E8]">
                   <div>
                     <div className="text-xs text-[#75818A]">Current Mileage</div>
                     <div className="text-sm font-semibold font-mono-num text-[#172B3A]">
@@ -255,7 +255,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                   </div>
                 </div>
 
-                <div className="text-xs sm:text-sm text-[#536675] bg-[#F7F8F6] border border-[#E2E7E8] rounded p-3">
+                <div className="text-xs text-[#536675] bg-[#F7F8F6] border border-[#E2E7E8] rounded px-3 py-2">
                   <span className="font-semibold text-[#172B3A]">Condition &amp; Insurance: </span>
                   {detail.vehicle.condition_summary} · Insured by {detail.vehicle.insurance_provider} ({detail.vehicle.insurance_policy_number}).
                 </div>
@@ -264,40 +264,40 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
 
             {/* Admin-Only Confidential Financial & Ownership Section */}
             {user.role === 'ADMIN' && detail.profitability && (
-              <div className="bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-6 space-y-4">
+              <div className="bg-white border border-[#E2E7E8] rounded-md p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="w-4 h-4 text-[#B87948]" />
-                    <h3 className="text-base font-semibold text-[#172B3A]">
+                    <h3 className="text-sm sm:text-base font-semibold text-[#172B3A]">
                       Confidential Ownership &amp; Vehicle Profitability (Admin Only)
                     </h3>
                   </div>
                   <span className="text-xs text-[#75818A]">Hidden from Employees &amp; Developers</span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div className="p-3.5 rounded bg-[#F7F8F6] border border-[#E2E7E8]">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="p-3 rounded bg-[#F7F8F6] border border-[#E2E7E8]">
                     <div className="text-xs text-[#75818A]">Verified Rental Revenue</div>
-                    <div className="text-lg font-bold font-mono-num text-[#172B3A] mt-0.5">
+                    <div className="text-base sm:text-lg font-bold font-mono-num text-[#172B3A] mt-0.5">
                       {formatKSh(detail.profitability.verifiedRevenueCents)}
                     </div>
                   </div>
-                  <div className="p-3.5 rounded bg-[#F7F8F6] border border-[#E2E7E8]">
+                  <div className="p-3 rounded bg-[#F7F8F6] border border-[#E2E7E8]">
                     <div className="text-xs text-[#75818A]">Owner Obligations</div>
-                    <div className="text-lg font-bold font-mono-num text-[#172B3A] mt-0.5">
+                    <div className="text-base sm:text-lg font-bold font-mono-num text-[#172B3A] mt-0.5">
                       {formatKSh(detail.profitability.ownerObligationsCents)}
                     </div>
                   </div>
-                  <div className="p-3.5 rounded bg-[#F7F8F6] border border-[#E2E7E8]">
+                  <div className="p-3 rounded bg-[#F7F8F6] border border-[#E2E7E8]">
                     <div className="text-xs text-[#75818A]">Attributable Expenses</div>
-                    <div className="text-lg font-bold font-mono-num text-[#172B3A] mt-0.5">
+                    <div className="text-base sm:text-lg font-bold font-mono-num text-[#172B3A] mt-0.5">
                       {formatKSh(detail.profitability.totalExpensesCents)}
                     </div>
                   </div>
-                  <div className="p-3.5 rounded bg-[#F7F8F6] border border-[#E2E7E8]">
+                  <div className="p-3 rounded bg-[#F7F8F6] border border-[#E2E7E8]">
                     <div className="text-xs text-[#75818A]">Net Business Contribution</div>
                     <div
-                      className={`text-lg font-bold font-mono-num mt-0.5 ${
+                      className={`text-base sm:text-lg font-bold font-mono-num mt-0.5 ${
                         detail.profitability.netContributionCents >= 0 ? 'text-emerald-800' : 'text-red-700'
                       }`}
                     >
@@ -316,15 +316,15 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 )}
 
                 {((detail.payments && detail.payments.length > 0) || (detail.expenses && detail.expenses.length > 0)) && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-[#E2E7E8]">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2.5 border-t border-[#E2E7E8]">
                     <div>
-                      <h4 className="text-xs font-semibold text-[#172B3A] mb-2">Vehicle Payment Ledger</h4>
+                      <h4 className="text-xs font-semibold text-[#172B3A] mb-1.5">Vehicle Payment Ledger</h4>
                       {!detail.payments || detail.payments.length === 0 ? (
                         <p className="text-xs text-[#75818A]">No payments logged.</p>
                       ) : (
                         <div className="divide-y divide-[#E2E7E8] border border-[#E2E7E8] rounded bg-[#F7F8F6]/60">
                           {detail.payments.map((p) => (
-                            <div key={String(p.id)} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                            <div key={String(p.id)} className="px-3 py-1.5 flex items-center justify-between gap-2 text-xs">
                               <div className="min-w-0">
                                 <div className="font-mono-num font-semibold text-[#172B3A] truncate">
                                   {String(p.external_reference)}
@@ -344,7 +344,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                     </div>
 
                     <div>
-                      <h4 className="text-xs font-semibold text-[#172B3A] mb-2">Attributable Expenses</h4>
+                      <h4 className="text-xs font-semibold text-[#172B3A] mb-1.5">Attributable Expenses</h4>
                       {!detail.expenses || detail.expenses.length === 0 ? (
                         <p className="text-xs text-[#75818A]">No direct vehicle expenses recorded.</p>
                       ) : (
@@ -352,7 +352,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                           {detail.expenses.map((ex) => (
                             <div
                               key={String(ex.id)}
-                              className={`px-3 py-2 flex items-center justify-between gap-2 text-xs ${
+                              className={`px-3 py-1.5 flex items-center justify-between gap-2 text-xs ${
                                 Number(ex.is_reversed) === 1 ? 'opacity-50 line-through' : ''
                               }`}
                             >
@@ -376,15 +376,15 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
             )}
 
             {/* Operational History Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5">
-                <h3 className="text-base font-semibold text-[#172B3A] mb-3">Leasing &amp; Booking History</h3>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="bg-white border border-[#E2E7E8] rounded-md p-4">
+                <h3 className="text-sm sm:text-base font-semibold text-[#172B3A] mb-2">Leasing &amp; Booking History</h3>
                 {detail.leases.length === 0 && detail.bookings.length === 0 ? (
                   <p className="text-sm text-[#75818A]">No leasing or booking records yet.</p>
                 ) : (
                   <div className="divide-y divide-[#E2E7E8]">
                     {detail.leases.map((l) => (
-                      <div key={String(l.id)} className="py-2.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                      <div key={String(l.id)} className="py-2 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
                         <div>
                           <div className="flex items-center gap-2">
                             <span className="font-mono-num font-semibold text-[#172B3A]">{String(l.lease_ref)}</span>
@@ -404,14 +404,14 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 )}
               </div>
 
-              <div className="bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5">
-                <h3 className="text-base font-semibold text-[#172B3A] mb-3">Inspections &amp; Maintenance</h3>
+              <div className="bg-white border border-[#E2E7E8] rounded-md p-4">
+                <h3 className="text-sm sm:text-base font-semibold text-[#172B3A] mb-2">Inspections &amp; Maintenance</h3>
                 {detail.inspections.length === 0 && detail.maintenance.length === 0 ? (
                   <p className="text-sm text-[#75818A]">No inspections or maintenance records logged.</p>
                 ) : (
                   <div className="divide-y divide-[#E2E7E8]">
                     {detail.inspections.map((insp) => (
-                      <div key={`i-${String(insp.id)}`} className="py-2.5 text-xs">
+                      <div key={`i-${String(insp.id)}`} className="py-2 text-xs">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold text-[#172B3A]">
                             {String(insp.inspection_type)} Inspection · {formatNumber(Number(insp.mileage_reading))} km
@@ -427,7 +427,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                       </div>
                     ))}
                     {detail.maintenance.map((m) => (
-                      <div key={`m-${String(m.id)}`} className="py-2.5 text-xs flex items-center justify-between gap-2">
+                      <div key={`m-${String(m.id)}`} className="py-2 text-xs flex items-center justify-between gap-2">
                         <div>
                           <div className="font-semibold text-[#172B3A]">{String(m.title)}</div>
                           <div className="text-[#75818A]">{formatDate(String(m.scheduled_date))}</div>
@@ -520,9 +520,9 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5">
       {/* Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <div>
           <h2 className="text-lg font-display font-bold text-[#172B3A]">Centralised Vehicle Register</h2>
           <p className="text-xs sm:text-sm text-[#75818A]">
@@ -536,7 +536,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
               setActionError(null);
               setCreateOpen(true);
             }}
-            className="h-11 px-4 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap self-start sm:self-auto"
+            className="h-10 px-4 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap self-start sm:self-auto"
           >
             <Plus className="w-4 h-4" />
             <span>Register Vehicle</span>
@@ -545,13 +545,13 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
       </div>
 
       {/* Scrollable Status Filter Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
         {STATUS_TABS.map((tab) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => setStatusFilter(tab.id)}
-            className={`h-9 px-3 rounded-md text-xs font-medium whitespace-nowrap shrink-0 border transition-colors ${
+            className={`h-8 px-3 rounded-md text-xs font-medium whitespace-nowrap shrink-0 border transition-colors ${
               statusFilter === tab.id
                 ? 'bg-[#172B3A] text-white border-[#172B3A]'
                 : 'bg-white text-[#536675] border-[#E2E7E8] hover:text-[#172B3A]'
@@ -563,27 +563,27 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
       </div>
 
       {error && (
-        <div className="p-4 bg-red-50 border border-red-200 rounded-md text-sm text-red-800">{error}</div>
+        <div className="p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-800">{error}</div>
       )}
 
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-64 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
+            <div key={i} className="h-56 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
           ))}
         </div>
       ) : vehicles.length === 0 ? (
-        <div className="bg-white border border-[#E2E7E8] rounded-md p-8 text-center">
+        <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center">
           <p className="text-sm text-[#536675]">No vehicles match the selected filter criteria.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
           {vehicles.map((v) => (
             <div
               key={v.id}
-              className="bg-white border border-[#E2E7E8] rounded-md p-4 flex flex-col justify-between gap-4 hover:border-[#B87948]/60 transition-colors"
+              className="bg-white border border-[#E2E7E8] rounded-md p-3.5 flex flex-col justify-between gap-3 hover:border-[#B87948]/60 transition-colors"
             >
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 <VehicleIllustration
                   category={v.category}
                   registrationNumber={v.registration_number}
@@ -592,7 +592,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 />
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <h3 className="text-base font-semibold text-[#172B3A] truncate">
+                    <h3 className="text-sm sm:text-base font-semibold text-[#172B3A] truncate">
                       {v.year} {v.make} {v.model}
                     </h3>
                     <div className="text-xs text-[#75818A] font-mono-num mt-0.5">
@@ -603,13 +603,13 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 </div>
 
                 {v.active_expected_return_at && (
-                  <div className="text-xs bg-[#F7F8F6] border border-[#E2E7E8] rounded px-2.5 py-2 text-[#202B33]">
+                  <div className="text-xs bg-[#F7F8F6] border border-[#E2E7E8] rounded px-2.5 py-1.5 text-[#202B33]">
                     Expected Return ({v.active_lease_ref}):{' '}
                     <span className="font-mono-num font-semibold">{formatDateTime(v.active_expected_return_at)}</span>
                   </div>
                 )}
                 {v.next_booking_at && (
-                  <div className="text-xs bg-[#F7F8F6] border border-[#E2E7E8] rounded px-2.5 py-2 text-[#536675]">
+                  <div className="text-xs bg-[#F7F8F6] border border-[#E2E7E8] rounded px-2.5 py-1.5 text-[#536675]">
                     Next Confirmed Booking:{' '}
                     <span className="font-mono-num font-semibold text-[#172B3A]">
                       {formatDateTime(v.next_booking_at)}
@@ -636,7 +636,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
               <button
                 type="button"
                 onClick={() => openVehicleDetail(v.id)}
-                className="w-full h-10 px-3 border border-[#E2E7E8] hover:border-[#172B3A] bg-[#F7F8F6] hover:bg-white text-[#172B3A] rounded-md text-xs font-semibold transition-colors"
+                className="w-full h-9 px-3 border border-[#E2E7E8] hover:border-[#172B3A] bg-[#F7F8F6] hover:bg-white text-[#172B3A] rounded-md text-xs font-semibold transition-colors"
               >
                 Open Vehicle Dossier
               </button>

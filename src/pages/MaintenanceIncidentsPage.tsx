@@ -130,8 +130,8 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div className="space-y-3.5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <div>
           <h2 className="text-lg font-display font-bold text-[#172B3A]">Maintenance, Inspections &amp; Incidents</h2>
           <p className="text-xs sm:text-sm text-[#75818A]">
@@ -148,7 +148,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                 setMVehicleId(vehicles[0] ? String(vehicles[0].id) : '');
                 setMaintOpen(true);
               }}
-              className="h-10 px-3.5 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs font-semibold inline-flex items-center gap-1.5"
+              className="h-9 px-3.5 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Schedule Service</span>
@@ -163,7 +163,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                 setIClientId(clients[0] ? String(clients[0].id) : '');
                 setIncOpen(true);
               }}
-              className="h-10 px-3.5 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs font-semibold inline-flex items-center gap-1.5"
+              className="h-9 px-3.5 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Log Incident</span>
@@ -172,7 +172,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
         </div>
       </div>
 
-      <div className="flex items-center gap-2 border-b border-[#E2E7E8] overflow-x-auto">
+      <div className="flex items-center gap-1.5 border-b border-[#E2E7E8] overflow-x-auto">
         {[
           { id: 'MAINTENANCE', label: `Maintenance & Repairs (${maintenance.length})` },
           { id: 'INCIDENTS', label: `Incidents (${incidents.length})` },
@@ -182,7 +182,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
             key={t.id}
             type="button"
             onClick={() => setSubTab(t.id as typeof subTab)}
-            className={`px-4 py-2.5 text-sm font-semibold border-b-2 whitespace-nowrap ${
+            className={`px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap ${
               subTab === t.id
                 ? 'border-[#B87948] text-[#172B3A]'
                 : 'border-transparent text-[#75818A] hover:text-[#172B3A]'
@@ -194,11 +194,11 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
       </div>
 
       {loading ? (
-        <div className="h-48 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
+        <div className="h-44 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
       ) : subTab === 'MAINTENANCE' ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {maintenance.map((m) => (
-            <div key={String(m.id)} className="bg-white border border-[#E2E7E8] rounded-md p-4 space-y-2.5">
+            <div key={String(m.id)} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-2">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="font-mono-num text-xs font-semibold text-[#172B3A]">
@@ -243,9 +243,9 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
           ))}
         </div>
       ) : subTab === 'INCIDENTS' ? (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {incidents.map((inc) => (
-            <div key={String(inc.id)} className="bg-white border border-[#E2E7E8] rounded-md p-4 space-y-2">
+            <div key={String(inc.id)} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-1.5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
@@ -288,9 +288,9 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
         </div>
       ) : (
         <>
-          <div className="md:hidden space-y-3">
+          <div className="md:hidden space-y-2.5">
             {inspections.map((insp) => (
-              <div key={String(insp.id)} className="bg-white border border-[#E2E7E8] rounded-md p-4 space-y-2 text-xs">
+              <div key={String(insp.id)} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-1.5 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="font-mono-num font-bold text-[#172B3A]">
@@ -320,26 +320,26 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] text-xs font-semibold text-[#536675]">
-                  <th className="py-3 px-4">Date &amp; Type</th>
-                  <th className="py-3 px-4">Vehicle &amp; Lease</th>
-                  <th className="py-3 px-4">Mileage</th>
-                  <th className="py-3 px-4">Observations</th>
-                  <th className="py-3 px-4">Inspector</th>
+                  <th className="py-2.5 px-3.5">Date &amp; Type</th>
+                  <th className="py-2.5 px-3.5">Vehicle &amp; Lease</th>
+                  <th className="py-2.5 px-3.5">Mileage</th>
+                  <th className="py-2.5 px-3.5">Observations</th>
+                  <th className="py-2.5 px-3.5">Inspector</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E7E8] text-xs">
                 {inspections.map((insp) => (
                   <tr key={String(insp.id)}>
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-3.5">
                       <div className="font-semibold text-[#172B3A]">{String(insp.inspection_type)}</div>
                       <div className="font-mono-num text-[#75818A]">{formatDateTime(String(insp.inspected_at))}</div>
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-3.5">
                       <div className="font-mono-num font-semibold text-[#172B3A]">{String(insp.registration_number)}</div>
                       <div className="text-[#75818A] font-mono-num">{String(insp.lease_ref || 'Direct')}</div>
                     </td>
-                    <td className="py-3 px-4 font-mono-num">{formatNumber(Number(insp.mileage_reading))} km</td>
-                    <td className="py-3 px-4 max-w-sm">
+                    <td className="py-2.5 px-3.5 font-mono-num">{formatNumber(Number(insp.mileage_reading))} km</td>
+                    <td className="py-2.5 px-3.5 max-w-sm">
                       <div className="text-[#202B33]">{String(insp.condition_notes)}</div>
                       {Boolean(insp.damage_found) && (
                         <div className="text-red-700 font-medium mt-0.5">
@@ -347,7 +347,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                         </div>
                       )}
                     </td>
-                    <td className="py-3 px-4 text-[#536675]">{String(insp.inspector_name || 'Staff')}</td>
+                    <td className="py-2.5 px-3.5 text-[#536675]">{String(insp.inspector_name || 'Staff')}</td>
                   </tr>
                 ))}
               </tbody>

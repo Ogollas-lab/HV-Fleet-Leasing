@@ -243,20 +243,20 @@ export function FinancePage() {
   };
 
   if (loading) {
-    return <div className="h-64 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />;
+    return <div className="h-48 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />;
   }
 
   if (error || !data) {
     return (
-      <div className="p-6 bg-red-50 border border-red-200 rounded-md text-sm text-red-800">
+      <div className="p-4 bg-red-50 border border-red-200 rounded-md text-xs sm:text-sm text-red-800">
         {error || 'Access restricted.'}
       </div>
     );
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white border border-[#E2E7E8] rounded-md p-4">
+    <div className="space-y-3.5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-white border border-[#E2E7E8] rounded-md p-3.5 sm:p-4">
         <div>
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-[#B87948]" />
@@ -269,14 +269,14 @@ export function FinancePage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
             onClick={() => {
               setModalError(null);
               setOwnerModalOpen(true);
             }}
-            className="h-10 px-3.5 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs font-semibold inline-flex items-center gap-1.5"
+            className="h-9 px-3 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs font-semibold inline-flex items-center gap-1.5"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Vehicle Owner</span>
@@ -289,7 +289,7 @@ export function FinancePage() {
               setArrOwnerId(data.owners[0] ? String(data.owners[0].id) : '');
               setArrModalOpen(true);
             }}
-            className="h-10 px-3.5 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs font-semibold inline-flex items-center gap-1.5"
+            className="h-9 px-3 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs font-semibold inline-flex items-center gap-1.5"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Ownership Setup</span>
@@ -302,7 +302,7 @@ export function FinancePage() {
               setOpOwnerId(data.owners[0] ? String(data.owners[0].id) : '');
               setOpOpen(true);
             }}
-            className="h-10 px-3.5 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs font-semibold inline-flex items-center gap-1.5"
+            className="h-9 px-3 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs font-semibold inline-flex items-center gap-1.5"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Owner Obligation</span>
@@ -314,7 +314,7 @@ export function FinancePage() {
               setExpVehicleId(data.profitability[0] ? String(data.profitability[0].vehicleId) : '');
               setExpOpen(true);
             }}
-            className="h-10 px-3.5 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs font-semibold inline-flex items-center gap-1.5"
+            className="h-9 px-3 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs font-semibold inline-flex items-center gap-1.5"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Record Expense</span>
@@ -323,7 +323,7 @@ export function FinancePage() {
       </div>
 
       {/* Sub-Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
         {[
           { id: 'PROFITABILITY', label: 'Vehicle Profitability' },
           { id: 'OWNERSHIP', label: 'Ownership & Financing' },
@@ -334,7 +334,7 @@ export function FinancePage() {
             key={t.id}
             type="button"
             onClick={() => setTab(t.id as typeof tab)}
-            className={`h-9 px-3.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 border ${
+            className={`h-8 px-3 rounded-md text-xs font-medium whitespace-nowrap shrink-0 border ${
               tab === t.id
                 ? 'bg-[#172B3A] text-white border-[#172B3A]'
                 : 'bg-white text-[#536675] border-[#E2E7E8] hover:text-[#172B3A]'
@@ -347,9 +347,9 @@ export function FinancePage() {
 
       {tab === 'PROFITABILITY' && (
         <>
-          <div className="md:hidden space-y-3">
+          <div className="md:hidden space-y-2.5">
             {data.profitability.map((vp) => (
-              <div key={vp.vehicleId} className="bg-white border border-[#E2E7E8] rounded-md p-4 space-y-2">
+              <div key={vp.vehicleId} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-2">
                 <div className="flex items-center justify-between">
                   <div>
                     <span className="font-mono-num text-xs font-bold text-[#172B3A]">{vp.registrationNumber}</span>
@@ -385,35 +385,35 @@ export function FinancePage() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] text-xs font-semibold text-[#536675]">
-                  <th className="py-3 px-4">Vehicle</th>
-                  <th className="py-3 px-4 text-right">Verified Revenue</th>
-                  <th className="py-3 px-4 text-right">Owner Obligations</th>
-                  <th className="py-3 px-4 text-right">Maint. &amp; Repair</th>
-                  <th className="py-3 px-4 text-right">Ins. / Fin. / Ops</th>
-                  <th className="py-3 px-4 text-right">Net Contribution</th>
+                  <th className="py-2.5 px-3.5">Vehicle</th>
+                  <th className="py-2.5 px-3.5 text-right">Verified Revenue</th>
+                  <th className="py-2.5 px-3.5 text-right">Owner Obligations</th>
+                  <th className="py-2.5 px-3.5 text-right">Maint. &amp; Repair</th>
+                  <th className="py-2.5 px-3.5 text-right">Ins. / Fin. / Ops</th>
+                  <th className="py-2.5 px-3.5 text-right">Net Contribution</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E7E8] text-xs">
                 {data.profitability.map((vp) => (
                   <tr key={vp.vehicleId} className="hover:bg-[#F7F8F6]/60">
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-3.5">
                       <div className="font-mono-num font-semibold text-[#172B3A]">{vp.registrationNumber}</div>
                       <div className="text-[#75818A]">{vp.vehicleName}</div>
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num font-medium text-[#172B3A]">
+                    <td className="py-2.5 px-3.5 text-right font-mono-num font-medium text-[#172B3A]">
                       {formatKSh(vp.verifiedRevenueCents)}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num text-[#536675]">
+                    <td className="py-2.5 px-3.5 text-right font-mono-num text-[#536675]">
                       {formatKSh(vp.ownerObligationsCents)}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num text-[#536675]">
+                    <td className="py-2.5 px-3.5 text-right font-mono-num text-[#536675]">
                       {formatKSh(vp.maintenanceRepairCents)}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num text-[#536675]">
+                    <td className="py-2.5 px-3.5 text-right font-mono-num text-[#536675]">
                       {formatKSh(vp.insuranceCents + vp.financingCents + vp.operatingCents)}
                     </td>
                     <td
-                      className={`py-3 px-4 text-right font-mono-num font-bold ${
+                      className={`py-2.5 px-3.5 text-right font-mono-num font-bold ${
                         vp.netContributionCents >= 0 ? 'text-emerald-800' : 'text-red-700'
                       }`}
                     >
@@ -428,9 +428,9 @@ export function FinancePage() {
       )}
 
       {tab === 'OWNERSHIP' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {data.arrangements.map((a) => (
-            <div key={a.id} className="bg-white border border-[#E2E7E8] rounded-md p-4 space-y-2">
+            <div key={a.id} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-1.5">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="font-mono-num text-xs font-bold text-[#172B3A]">{a.registration_number}</div>
@@ -462,9 +462,9 @@ export function FinancePage() {
 
       {tab === 'OWNER_PAYMENTS' && (
         <>
-          <div className="md:hidden space-y-3">
+          <div className="md:hidden space-y-2.5">
             {data.ownerPayments.map((op) => (
-              <div key={op.id} className="bg-white border border-[#E2E7E8] rounded-md p-4 space-y-2.5 text-xs">
+              <div key={op.id} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-2 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="font-mono-num font-bold text-[#172B3A]">{op.registration_number}</div>
@@ -490,7 +490,7 @@ export function FinancePage() {
                   <button
                     type="button"
                     onClick={() => handleSettleOwnerPayment(op.id, op.amount_due_cents)}
-                    className="w-full h-10 bg-[#172B3A] text-white rounded font-medium"
+                    className="w-full h-9 bg-[#172B3A] text-white rounded font-medium"
                   >
                     Mark Paid
                   </button>
@@ -505,30 +505,30 @@ export function FinancePage() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] text-xs font-semibold text-[#536675]">
-                  <th className="py-3 px-4">Vehicle &amp; Owner</th>
-                  <th className="py-3 px-4">Due Date</th>
-                  <th className="py-3 px-4 text-right">Amount Due</th>
-                  <th className="py-3 px-4 text-right">Paid</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Action</th>
+                  <th className="py-2.5 px-3.5">Vehicle &amp; Owner</th>
+                  <th className="py-2.5 px-3.5">Due Date</th>
+                  <th className="py-2.5 px-3.5 text-right">Amount Due</th>
+                  <th className="py-2.5 px-3.5 text-right">Paid</th>
+                  <th className="py-2.5 px-3.5">Status</th>
+                  <th className="py-2.5 px-3.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E7E8] text-xs">
                 {data.ownerPayments.map((op) => (
                   <tr key={op.id}>
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-3.5">
                       <div className="font-mono-num font-semibold text-[#172B3A]">{op.registration_number}</div>
                       <div className="text-[#536675]">{op.owner_name}</div>
                     </td>
-                    <td className="py-3 px-4 font-mono-num">{formatDate(op.due_date)}</td>
-                    <td className="py-3 px-4 text-right font-mono-num font-semibold">
+                    <td className="py-2.5 px-3.5 font-mono-num">{formatDate(op.due_date)}</td>
+                    <td className="py-2.5 px-3.5 text-right font-mono-num font-semibold">
                       {formatKSh(op.amount_due_cents)}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num">{formatKSh(op.amount_paid_cents)}</td>
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-3.5 text-right font-mono-num">{formatKSh(op.amount_paid_cents)}</td>
+                    <td className="py-2.5 px-3.5">
                       <StatusBadge status={op.status} />
                     </td>
-                    <td className="py-3 px-4 text-right">
+                    <td className="py-2.5 px-3.5 text-right">
                       {op.status !== 'PAID' ? (
                         <button
                           type="button"
@@ -551,11 +551,11 @@ export function FinancePage() {
 
       {tab === 'EXPENSES' && (
         <>
-          <div className="md:hidden space-y-3">
+          <div className="md:hidden space-y-2.5">
             {data.expenses.map((ex) => (
               <div
                 key={ex.id}
-                className={`bg-white border border-[#E2E7E8] rounded-md p-4 space-y-2 text-xs ${
+                className={`bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-1.5 text-xs ${
                   ex.is_reversed ? 'opacity-65 bg-[#F7F8F6]' : ''
                 }`}
               >
@@ -599,36 +599,36 @@ export function FinancePage() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] text-xs font-semibold text-[#536675]">
-                  <th className="py-3 px-4">Ref &amp; Date</th>
-                  <th className="py-3 px-4">Vehicle &amp; Category</th>
-                  <th className="py-3 px-4">Description</th>
-                  <th className="py-3 px-4 text-right">Amount</th>
-                  <th className="py-3 px-4 text-right">Audit Control</th>
+                  <th className="py-2.5 px-3.5">Ref &amp; Date</th>
+                  <th className="py-2.5 px-3.5">Vehicle &amp; Category</th>
+                  <th className="py-2.5 px-3.5">Description</th>
+                  <th className="py-2.5 px-3.5 text-right">Amount</th>
+                  <th className="py-2.5 px-3.5 text-right">Audit Control</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E7E8] text-xs">
                 {data.expenses.map((ex) => (
                   <tr key={ex.id} className={ex.is_reversed ? 'opacity-60 bg-[#F7F8F6]' : ''}>
-                    <td className="py-3 px-4 font-mono-num">
+                    <td className="py-2.5 px-3.5 font-mono-num">
                       <div className="font-semibold text-[#172B3A]">{ex.reference}</div>
                       <div className="text-[#75818A]">{formatDate(ex.expense_date)}</div>
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-3.5">
                       <div className="font-mono-num font-semibold text-[#172B3A]">
                         {ex.registration_number || 'General Fleet'}
                       </div>
                       <div className="text-[#75818A]">{ex.category}</div>
                     </td>
-                    <td className="py-3 px-4 max-w-sm">
+                    <td className="py-2.5 px-3.5 max-w-sm">
                       <div className="text-[#202B33]">{ex.description}</div>
                       {ex.is_reversed === 1 && (
                         <div className="text-red-700 font-medium mt-0.5">Reversed: {ex.reversal_reason}</div>
                       )}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num font-semibold text-[#172B3A]">
+                    <td className="py-2.5 px-3.5 text-right font-mono-num font-semibold text-[#172B3A]">
                       {formatKSh(ex.amount_cents)}
                     </td>
-                    <td className="py-3 px-4 text-right">
+                    <td className="py-2.5 px-3.5 text-right">
                       {ex.is_reversed === 0 ? (
                         <button
                           type="button"

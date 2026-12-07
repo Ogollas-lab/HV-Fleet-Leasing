@@ -157,7 +157,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
     );
 
     return (
-      <div className="space-y-6">
+      <div className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <button
             type="button"
@@ -165,7 +165,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
               setSelectedId(null);
               setDetail(null);
             }}
-            className="inline-flex items-center gap-2 text-sm font-medium text-[#172B3A] hover:text-[#B87948] min-h-[44px] self-start"
+            className="inline-flex items-center gap-2 text-sm font-medium text-[#172B3A] hover:text-[#B87948] min-h-[38px] self-start"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Back to Client Directory</span>
@@ -175,7 +175,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
             <button
               type="button"
               onClick={openEditClientModal}
-              className="h-10 px-4 border border-[#E2E7E8] bg-white hover:border-[#172B3A] text-[#172B3A] rounded-md text-xs font-semibold self-start sm:self-auto"
+              className="h-9 px-3.5 border border-[#E2E7E8] bg-white hover:border-[#172B3A] text-[#172B3A] rounded-md text-xs font-semibold self-start sm:self-auto"
             >
               Edit Contact &amp; Notes
             </button>
@@ -183,24 +183,24 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
         </div>
 
         {/* Client Summary Card */}
-        <div className="bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-6 space-y-4">
+        <div className="bg-white border border-[#E2E7E8] rounded-md p-4 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-xl font-display font-bold text-[#172B3A]">{detail.client.full_name}</h2>
+                <h2 className="text-lg sm:text-xl font-display font-bold text-[#172B3A]">{detail.client.full_name}</h2>
                 <StatusBadge
                   status={detail.client.is_returning ? 'COMPLETED' : 'RESERVED'}
                   label={detail.client.is_returning ? 'Returning Customer' : 'New Customer'}
                 />
               </div>
-              <div className="text-xs sm:text-sm text-[#536675] mt-1">
+              <div className="text-xs sm:text-sm text-[#536675] mt-0.5">
                 {detail.client.phone} · {detail.client.email || 'No email'} · {detail.client.address}
               </div>
             </div>
             <div className="text-left sm:text-right">
               <div className="text-xs text-[#75818A]">Outstanding Balance</div>
               <div
-                className={`text-xl font-display font-bold font-mono-num ${
+                className={`text-lg sm:text-xl font-display font-bold font-mono-num ${
                   totalOutstanding > 0 ? 'text-red-700' : 'text-emerald-800'
                 }`}
               >
@@ -209,7 +209,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[#E2E7E8] text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2.5 border-t border-[#E2E7E8] text-xs">
             <div>
               <span className="text-[#75818A]">ID / Passport: </span>
               <span className="font-mono-num font-medium text-[#172B3A]">{detail.client.national_id_or_passport}</span>
@@ -225,7 +225,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
           </div>
 
           {detail.client.internal_notes && (
-            <div className="text-xs text-[#536675] bg-[#F7F8F6] border border-[#E2E7E8] rounded p-3">
+            <div className="text-xs text-[#536675] bg-[#F7F8F6] border border-[#E2E7E8] rounded px-3 py-2">
               <span className="font-semibold text-[#172B3A]">Operational Notes: </span>
               {detail.client.internal_notes}
             </div>
@@ -236,7 +236,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
         {user.role === 'ADMIN' && (
           <form
             onSubmit={handleSaveAssessment}
-            className="bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5 space-y-3"
+            className="bg-white border border-[#E2E7E8] rounded-md p-4 space-y-2.5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-[#172B3A]">
@@ -249,12 +249,12 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
               value={assessmentDraft}
               onChange={(e) => setAssessmentDraft(e.target.value)}
               placeholder="Document factual observations grounded in late returns, unpaid balances, traffic notices, or inspection findings..."
-              className="w-full p-3 border border-[#E2E7E8] rounded-md text-sm"
+              className="w-full p-2.5 border border-[#E2E7E8] rounded-md text-sm"
             />
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="h-9 px-4 bg-[#172B3A] text-white rounded text-xs font-medium hover:bg-[#223d52]"
+                className="h-9 px-3.5 bg-[#172B3A] text-white rounded text-xs font-medium hover:bg-[#223d52]"
               >
                 Update Factual Assessment
               </button>
@@ -263,15 +263,15 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
         )}
 
         {/* Complete Rental History & Incident Timeline */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5">
-            <h3 className="text-base font-semibold text-[#172B3A] mb-3">Rental &amp; Payment Timeline</h3>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-4">
+            <h3 className="text-sm sm:text-base font-semibold text-[#172B3A] mb-2">Rental &amp; Payment Timeline</h3>
             {detail.leases.length === 0 ? (
               <p className="text-sm text-[#75818A]">No completed or active leases on record.</p>
             ) : (
               <div className="divide-y divide-[#E2E7E8]">
                 {detail.leases.map((l) => (
-                  <div key={String(l.id)} className="py-3 text-xs space-y-1">
+                  <div key={String(l.id)} className="py-2 text-xs space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <span className="font-mono-num font-semibold text-[#172B3A]">{String(l.lease_ref)}</span>
@@ -302,14 +302,14 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
             )}
           </div>
 
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5">
-            <h3 className="text-base font-semibold text-[#172B3A] mb-3">Documented Conduct &amp; Incidents</h3>
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-4">
+            <h3 className="text-sm sm:text-base font-semibold text-[#172B3A] mb-2">Documented Conduct &amp; Incidents</h3>
             {detail.incidents.length === 0 ? (
               <p className="text-sm text-[#75818A]">No incidents or violations documented for this client.</p>
             ) : (
               <div className="divide-y divide-[#E2E7E8]">
                 {detail.incidents.map((inc) => (
-                  <div key={String(inc.id)} className="py-3 text-xs space-y-1">
+                  <div key={String(inc.id)} className="py-2 text-xs space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-[#172B3A]">
                         {String(inc.incident_type).replace(/_/g, ' ')} · {String(inc.registration_number)}
@@ -407,8 +407,8 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div className="space-y-3.5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <div>
           <h2 className="text-lg font-display font-bold text-[#172B3A]">Client Database</h2>
           <p className="text-xs sm:text-sm text-[#75818A]">
@@ -422,7 +422,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
               setFormErr(null);
               setCreateOpen(true);
             }}
-            className="h-11 px-4 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap self-start sm:self-auto"
+            className="h-10 px-4 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap self-start sm:self-auto"
           >
             <Plus className="w-4 h-4" />
             <span>Register Client</span>
@@ -431,21 +431,21 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
       </div>
 
       {error && (
-        <div className="p-4 bg-red-50 border border-red-200 rounded-md text-sm text-red-800">{error}</div>
+        <div className="p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-800">{error}</div>
       )}
 
       {loading ? (
-        <div className="h-48 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
+        <div className="h-44 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
       ) : clients.length === 0 ? (
-        <div className="bg-white border border-[#E2E7E8] rounded-md p-8 text-center text-sm text-[#536675]">
+        <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center text-sm text-[#536675]">
           No clients found matching your filter.
         </div>
       ) : (
         <>
           {/* Mobile Card List (< md) */}
-          <div className="md:hidden space-y-3">
+          <div className="md:hidden space-y-2.5">
             {clients.map((c) => (
-              <div key={c.id} className="bg-white border border-[#E2E7E8] rounded-md p-4 space-y-2.5">
+              <div key={c.id} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="font-semibold text-[#172B3A] text-sm">{c.full_name}</div>
@@ -479,7 +479,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
                 <button
                   type="button"
                   onClick={() => openClient(c.id)}
-                  className="w-full h-10 bg-[#F7F8F6] border border-[#E2E7E8] rounded text-xs font-semibold text-[#172B3A]"
+                  className="w-full h-9 bg-[#F7F8F6] border border-[#E2E7E8] rounded text-xs font-semibold text-[#172B3A]"
                 >
                   View Client History
                 </button>
@@ -492,42 +492,42 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] text-xs font-semibold text-[#536675]">
-                  <th className="py-3 px-4">Client Name</th>
-                  <th className="py-3 px-4">Contact</th>
-                  <th className="py-3 px-4">Type</th>
-                  <th className="py-3 px-4 text-right">Leases</th>
-                  <th className="py-3 px-4 text-right">Incidents</th>
-                  <th className="py-3 px-4 text-right">Outstanding</th>
-                  <th className="py-3 px-4 text-right">Action</th>
+                  <th className="py-2.5 px-3.5">Client Name</th>
+                  <th className="py-2.5 px-3.5">Contact</th>
+                  <th className="py-2.5 px-3.5">Type</th>
+                  <th className="py-2.5 px-3.5 text-right">Leases</th>
+                  <th className="py-2.5 px-3.5 text-right">Incidents</th>
+                  <th className="py-2.5 px-3.5 text-right">Outstanding</th>
+                  <th className="py-2.5 px-3.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E7E8] text-sm">
                 {clients.map((c) => (
                   <tr key={c.id} className="hover:bg-[#F7F8F6]/60">
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-3.5">
                       <div className="font-medium text-[#172B3A]">{c.full_name}</div>
                       <div className="text-xs text-[#75818A] font-mono-num">{c.national_id_or_passport}</div>
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-3.5">
                       <div className="font-mono-num text-xs text-[#202B33]">{c.phone}</div>
                       <div className="text-xs text-[#75818A]">{c.address}</div>
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-3.5">
                       <StatusBadge
                         status={c.is_returning ? 'COMPLETED' : 'RESERVED'}
                         label={c.is_returning ? 'Returning' : 'New'}
                       />
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num">{c.total_leases}</td>
-                    <td className="py-3 px-4 text-right font-mono-num">{c.incident_count}</td>
+                    <td className="py-2.5 px-3.5 text-right font-mono-num">{c.total_leases}</td>
+                    <td className="py-2.5 px-3.5 text-right font-mono-num">{c.incident_count}</td>
                     <td
-                      className={`py-3 px-4 text-right font-mono-num font-semibold ${
+                      className={`py-2.5 px-3.5 text-right font-mono-num font-semibold ${
                         c.outstandingBalanceCents > 0 ? 'text-red-700' : 'text-emerald-800'
                       }`}
                     >
                       {formatKSh(c.outstandingBalanceCents)}
                     </td>
-                    <td className="py-3 px-4 text-right">
+                    <td className="py-2.5 px-3.5 text-right">
                       <button
                         type="button"
                         onClick={() => openClient(c.id)}

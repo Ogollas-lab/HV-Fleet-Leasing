@@ -206,20 +206,20 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
 
   if (loading) {
     return (
-      <div className="space-y-6 animate-pulse">
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="space-y-4 animate-pulse">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-28 bg-white border border-[#E2E7E8] rounded-md" />
+            <div key={i} className="h-24 bg-white border border-[#E2E7E8] rounded-md" />
           ))}
         </div>
-        <div className="h-72 bg-white border border-[#E2E7E8] rounded-md" />
+        <div className="h-60 bg-white border border-[#E2E7E8] rounded-md" />
       </div>
     );
   }
 
   if (error || !data) {
     return (
-      <div className="p-6 bg-white border border-red-200 rounded-md text-red-800 text-sm">
+      <div className="p-4 bg-white border border-red-200 rounded-md text-red-800 text-sm">
         {error || 'Unable to load dashboard.'}
       </div>
     );
@@ -228,9 +228,9 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
   const fs = data.fleetSummary;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-white border border-[#E2E7E8] rounded-md px-3.5 py-2.5">
         <div>
           <div className="text-xs text-[#75818A]">
             {user.role === 'ADMIN'
@@ -239,7 +239,7 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
               ? 'Operational Desk View · Confidential Financial & Owner Records Restricted'
               : 'Technical Administration View · System Health & Governance'}
           </div>
-          <h2 className="text-lg sm:text-xl font-display font-bold text-[#172B3A] mt-0.5">
+          <h2 className="text-base sm:text-lg font-display font-bold text-[#172B3A]">
             Welcome, {user.fullName}
           </h2>
         </div>
@@ -248,17 +248,17 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
             <button
               type="button"
               onClick={() => onNavigate('bookings-leases')}
-              className="h-10 px-4 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="h-8 px-3 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <span>Bookings &amp; Leases</span>
-              <ArrowUpRight className="w-4 h-4" />
+              <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
           )}
           {user.role === 'ADMIN' && (
             <button
               type="button"
               onClick={() => onNavigate('finance')}
-              className="h-10 px-4 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-sm font-medium whitespace-nowrap"
+              className="h-8 px-3 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs font-medium whitespace-nowrap"
             >
               Profitability Ledger
             </button>
@@ -268,14 +268,14 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
 
       {/* Overdue Alert Strip if any */}
       {(fs.OVERDUE || 0) > 0 && (
-        <div className="bg-red-50 border border-red-200 rounded-md p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-red-700 shrink-0 mt-0.5" />
+        <div className="bg-red-50 border border-red-200 rounded-md px-3.5 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
             <div>
-              <div className="text-sm font-semibold text-red-900">
+              <div className="text-xs sm:text-sm font-semibold text-red-900">
                 {fs.OVERDUE} Overdue Vehicle{fs.OVERDUE > 1 ? 's' : ''} Require Follow-Up
               </div>
-              <p className="text-xs text-red-800 mt-0.5">
+              <p className="text-xs text-red-800">
                 Overdue vehicles remain unavailable until actual return and condition inspection are recorded.
               </p>
             </div>
@@ -284,7 +284,7 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
             <button
               type="button"
               onClick={() => onNavigate('bookings-leases')}
-              className="h-9 px-3.5 bg-red-700 hover:bg-red-800 text-white rounded text-xs font-semibold whitespace-nowrap self-start sm:self-center"
+              className="h-8 px-3 bg-red-700 hover:bg-red-800 text-white rounded text-xs font-semibold whitespace-nowrap self-start sm:self-center"
             >
               Process Return
             </button>
@@ -294,86 +294,86 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
 
       {/* Role-Specific Primary Metrics */}
       {user.role === 'ADMIN' && data.financialSummary ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
             <div className="text-xs font-medium text-[#75818A]">Verified Rental Revenue</div>
-            <div className="text-2xl font-display font-bold text-[#172B3A] font-mono-num mt-1">
+            <div className="text-lg sm:text-xl font-display font-bold text-[#172B3A] font-mono-num mt-0.5">
               {formatKSh(data.financialSummary.verifiedRevenueCents)}
             </div>
-            <div className="text-xs text-[#536675] mt-2 font-mono-num">
+            <div className="text-xs text-[#536675] mt-0.5 font-mono-num">
               Unverified recorded: {formatKSh(data.financialSummary.unverifiedPaymentsCents)}
             </div>
           </div>
 
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5">
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
             <div className="text-xs font-medium text-[#75818A]">Net Vehicle Contribution</div>
             <div
-              className={`text-2xl font-display font-bold font-mono-num mt-1 ${
+              className={`text-lg sm:text-xl font-display font-bold font-mono-num mt-0.5 ${
                 data.financialSummary.totalNetContributionCents >= 0 ? 'text-emerald-800' : 'text-red-700'
               }`}
             >
               {formatKSh(data.financialSummary.totalNetContributionCents)}
             </div>
-            <div className="text-xs text-[#536675] mt-2">
+            <div className="text-xs text-[#536675] mt-0.5">
               Revenue minus owner dues &amp; expenses
             </div>
           </div>
 
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5">
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
             <div className="text-xs font-medium text-[#75818A]">Outstanding Client Balances</div>
-            <div className="text-2xl font-display font-bold text-amber-800 font-mono-num mt-1">
+            <div className="text-lg sm:text-xl font-display font-bold text-amber-800 font-mono-num mt-0.5">
               {formatKSh(data.financialSummary.outstandingClientBalancesCents)}
             </div>
-            <div className="text-xs text-[#536675] mt-2 font-mono-num">
+            <div className="text-xs text-[#536675] mt-0.5 font-mono-num">
               Owner balance due: {formatKSh(data.financialSummary.ownerBalanceDueCents)}
             </div>
           </div>
 
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5">
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
             <div className="text-xs font-medium text-[#75818A]">Financing &amp; Operating Costs</div>
-            <div className="text-2xl font-display font-bold text-[#172B3A] font-mono-num mt-1">
+            <div className="text-lg sm:text-xl font-display font-bold text-[#172B3A] font-mono-num mt-0.5">
               {formatKSh(data.financialSummary.totalExpensesCents)}
             </div>
-            <div className="text-xs text-[#536675] mt-2 font-mono-num">
+            <div className="text-xs text-[#536675] mt-0.5 font-mono-num">
               Loan balance: {formatKSh(data.financialSummary.outstandingFinancingCents)}
             </div>
           </div>
         </div>
       ) : user.role === 'DEVELOPER' && data.technicalSummary ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
             <div className="text-xs font-medium text-[#75818A]">Database Layer</div>
-            <div className="text-base font-semibold text-[#172B3A] mt-1">
+            <div className="text-base font-semibold text-[#172B3A] mt-0.5">
               {data.technicalSummary.databaseEngine}
             </div>
-            <div className="text-xs text-emerald-800 mt-2">Transactions &amp; FK constraints active</div>
+            <div className="text-xs text-emerald-800 mt-0.5">Transactions &amp; FK constraints active</div>
           </div>
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5">
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
             <div className="text-xs font-medium text-[#75818A]">Audit Log Entries</div>
-            <div className="text-2xl font-display font-bold text-[#172B3A] font-mono-num mt-1">
+            <div className="text-lg sm:text-xl font-display font-bold text-[#172B3A] font-mono-num mt-0.5">
               {formatNumber(data.technicalSummary.auditLogCount)}
             </div>
-            <div className="text-xs text-[#536675] mt-2">Append-only accountability trail</div>
+            <div className="text-xs text-[#536675] mt-0.5">Append-only accountability trail</div>
           </div>
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5">
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
             <div className="text-xs font-medium text-[#75818A]">Unresolved Decisions</div>
-            <div className="text-2xl font-display font-bold text-[#B87948] font-mono-num mt-1">
+            <div className="text-lg sm:text-xl font-display font-bold text-[#B87948] font-mono-num mt-0.5">
               {data.technicalSummary.unresolvedDecisionsCount}
             </div>
-            <div className="text-xs text-[#536675] mt-2">Pending Harold &amp; Victor sign-off</div>
+            <div className="text-xs text-[#536675] mt-0.5">Pending Harold &amp; Victor sign-off</div>
           </div>
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5">
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
             <div className="text-xs font-medium text-[#75818A]">Fleet Records</div>
-            <div className="text-2xl font-display font-bold text-[#172B3A] font-mono-num mt-1">
+            <div className="text-lg sm:text-xl font-display font-bold text-[#172B3A] font-mono-num mt-0.5">
               {fs.TOTAL}
             </div>
-            <div className="text-xs text-[#536675] mt-2">Confidential finances hidden for DevOps</div>
+            <div className="text-xs text-[#536675] mt-0.5">Confidential finances hidden for DevOps</div>
           </div>
         </div>
       ) : null}
 
       {/* Fleet Availability Strip (All Roles) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
         {[
           { label: 'Total Fleet', value: fs.TOTAL, tone: 'text-[#172B3A]' },
           { label: 'Available', value: fs.AVAILABLE, tone: 'text-emerald-800' },
@@ -382,9 +382,9 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
           { label: 'Overdue', value: fs.OVERDUE, tone: 'text-red-700' },
           { label: 'Maintenance / Repair', value: (fs.MAINTENANCE || 0) + (fs.REPAIR || 0), tone: 'text-amber-800' },
         ].map((stat) => (
-          <div key={stat.label} className="bg-white border border-[#E2E7E8] rounded-md p-3.5">
+          <div key={stat.label} className="bg-white border border-[#E2E7E8] rounded-md px-3 py-2">
             <div className="text-xs text-[#75818A] truncate">{stat.label}</div>
-            <div className={`text-xl font-display font-bold font-mono-num mt-1 ${stat.tone}`}>
+            <div className={`text-lg font-display font-bold font-mono-num ${stat.tone}`}>
               {stat.value}
             </div>
           </div>
@@ -392,35 +392,33 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
       </div>
 
       {/* Charts Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className={`grid grid-cols-1 lg:grid-cols-12 gap-3 ${user.role === 'ADMIN' && profitabilityChartConfig ? 'items-stretch' : 'items-start'}`}>
         {user.role === 'ADMIN' && profitabilityChartConfig ? (
-          <div className="lg:col-span-8 bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5 min-w-0">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
-              <div>
-                <h3 className="text-base font-semibold text-[#172B3A]">
-                  Vehicle Revenue vs Costs &amp; Net Contribution
-                </h3>
-                <p className="text-xs text-[#75818A]">
-                  Distinguishes gross verified rental revenue from net business contribution (includes KSh 20k / 12k / 5k / 3k proposal example on KDM 412T).
-                </p>
-              </div>
+          <div className="lg:col-span-8 bg-white border border-[#E2E7E8] rounded-md p-3.5 min-w-0 flex flex-col justify-between">
+            <div className="mb-2">
+              <h3 className="text-sm font-semibold text-[#172B3A]">
+                Vehicle Revenue vs Costs &amp; Net Contribution
+              </h3>
+              <p className="text-xs text-[#75818A]">
+                Distinguishes gross verified rental revenue from net business contribution (includes KSh 20k / 12k / 5k / 3k proposal example on KDM 412T).
+              </p>
             </div>
-            <ChartCanvas config={profitabilityChartConfig} heightClass="h-64 sm:h-72" />
+            <ChartCanvas config={profitabilityChartConfig} heightClass="h-48 sm:h-52" />
           </div>
         ) : (
-          <div className="lg:col-span-8 bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5 min-w-0">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-base font-semibold text-[#172B3A]">Active &amp; Expected Vehicle Returns</h3>
+          <div className="lg:col-span-8 bg-white border border-[#E2E7E8] rounded-md p-3.5 min-w-0">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <h3 className="text-sm font-semibold text-[#172B3A]">Active &amp; Expected Vehicle Returns</h3>
               <span className="text-xs text-[#75818A]">
                 {data.clientCounts.returning_clients} returning · {data.clientCounts.new_clients} new clients
               </span>
             </div>
             {data.upcomingReturns.length === 0 ? (
-              <p className="text-sm text-[#75818A] py-6">No active leases currently out.</p>
+              <p className="text-sm text-[#75818A] py-3">No active leases currently out.</p>
             ) : (
               <div className="divide-y divide-[#E2E7E8]">
                 {data.upcomingReturns.map((r) => (
-                  <div key={r.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div key={r.id} className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-mono-num text-sm font-semibold text-[#172B3A]">
@@ -445,59 +443,90 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
           </div>
         )}
 
-        <div className="lg:col-span-4 bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5 min-w-0">
-          <h3 className="text-base font-semibold text-[#172B3A] mb-1">Fleet Status Distribution</h3>
-          <p className="text-xs text-[#75818A] mb-4">Current operational readiness across {fs.TOTAL} vehicles</p>
-          {fleetStatusChartConfig && <ChartCanvas config={fleetStatusChartConfig} heightClass="h-60 sm:h-64" />}
+        <div className="lg:col-span-4 bg-white border border-[#E2E7E8] rounded-md p-3.5 min-w-0 flex flex-col justify-between">
+          <div className="mb-2">
+            <h3 className="text-sm font-semibold text-[#172B3A]">Fleet Status Distribution</h3>
+            <p className="text-xs text-[#75818A]">Current operational readiness across {fs.TOTAL} vehicles</p>
+          </div>
+          {fleetStatusChartConfig && <ChartCanvas config={fleetStatusChartConfig} heightClass="h-48 sm:h-52" />}
         </div>
       </div>
 
-      {/* Operational Lists: Upcoming Returns/Bookings + Maintenance/Insurance */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5 min-w-0">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <h3 className="text-base font-semibold text-[#172B3A] flex items-center gap-2">
-              <CalendarClock className="w-4 h-4 text-[#B87948]" />
-              <span>Upcoming Bookings &amp; Enquiries</span>
-            </h3>
-            {user.role !== 'DEVELOPER' && (
-              <button
-                type="button"
-                onClick={() => onNavigate('bookings-leases')}
-                className="text-xs font-medium text-[#B87948] hover:underline"
-              >
-                Manage All
-              </button>
+      {/* Operational Lists: Upcoming Bookings & Returns + Maintenance/Insurance */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
+        <div className="bg-white border border-[#E2E7E8] rounded-md p-3.5 min-w-0 space-y-2.5">
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <h3 className="text-sm font-semibold text-[#172B3A] flex items-center gap-2">
+                <CalendarClock className="w-4 h-4 text-[#B87948]" />
+                <span>Upcoming Bookings &amp; Enquiries</span>
+              </h3>
+              {user.role !== 'DEVELOPER' && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('bookings-leases')}
+                  className="text-xs font-medium text-[#B87948] hover:underline whitespace-nowrap shrink-0"
+                >
+                  Manage All
+                </button>
+              )}
+            </div>
+            {data.upcomingBookings.length === 0 ? (
+              <p className="text-xs text-[#75818A] py-2">No upcoming confirmed bookings or enquiries.</p>
+            ) : (
+              <div className="divide-y divide-[#E2E7E8]">
+                {data.upcomingBookings.map((b) => (
+                  <div key={b.id} className="py-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono-num text-xs font-semibold text-[#172B3A]">{b.booking_ref}</span>
+                        <span className="text-xs font-medium text-[#202B33]">{b.registration_number}</span>
+                        <StatusBadge status={b.status} />
+                      </div>
+                      <div className="text-xs text-[#75818A] mt-0.5">
+                        {b.client_name} · {b.is_returning ? 'Returning client' : 'New client'}
+                      </div>
+                    </div>
+                    <div className="text-xs font-mono-num text-[#536675] shrink-0">
+                      Collect: {formatDateTime(b.collection_at)}
+                    </div>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
-          {data.upcomingBookings.length === 0 ? (
-            <p className="text-sm text-[#75818A] py-4">No upcoming confirmed bookings or enquiries.</p>
-          ) : (
-            <div className="divide-y divide-[#E2E7E8]">
-              {data.upcomingBookings.map((b) => (
-                <div key={b.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono-num text-xs font-semibold text-[#172B3A]">{b.booking_ref}</span>
-                      <span className="text-sm font-medium text-[#202B33]">{b.registration_number}</span>
-                      <StatusBadge status={b.status} />
+
+          {user.role === 'ADMIN' && data.upcomingReturns.length > 0 && (
+            <div className="pt-2 border-t border-[#E2E7E8]">
+              <div className="text-xs font-semibold text-[#536675] mb-1">Active &amp; Expected Vehicle Returns</div>
+              <div className="divide-y divide-[#E2E7E8]">
+                {data.upcomingReturns.slice(0, 3).map((r) => (
+                  <div
+                    key={r.id}
+                    className="py-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-mono-num font-semibold text-[#172B3A] mr-2">
+                        {r.registration_number}
+                      </span>
+                      <span className="text-[#202B33]">{r.client_name}</span>
                     </div>
-                    <div className="text-xs text-[#75818A] mt-0.5">
-                      {b.client_name} · {b.is_returning ? 'Returning client' : 'New client'}
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono-num text-[#75818A]">
+                        Due {formatDateTime(r.expected_return_at)}
+                      </span>
+                      <StatusBadge status={r.status} />
                     </div>
                   </div>
-                  <div className="text-xs font-mono-num text-[#536675] shrink-0">
-                    Collect: {formatDateTime(b.collection_at)}
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           )}
         </div>
 
-        <div className="bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5 min-w-0">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <h3 className="text-base font-semibold text-[#172B3A] flex items-center gap-2">
+        <div className="bg-white border border-[#E2E7E8] rounded-md p-3.5 min-w-0">
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <h3 className="text-sm font-semibold text-[#172B3A] flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-[#B87948]" />
               <span>Maintenance &amp; Insurance Reminders</span>
             </h3>
@@ -505,20 +534,20 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
               <button
                 type="button"
                 onClick={() => onNavigate('maintenance')}
-                className="text-xs font-medium text-[#B87948] hover:underline"
+                className="text-xs font-medium text-[#B87948] hover:underline whitespace-nowrap shrink-0"
               >
                 View Schedule
               </button>
             )}
           </div>
-          <div className="space-y-4">
+          <div className="space-y-2.5">
             <div>
-              <div className="text-xs font-semibold text-[#536675] mb-1.5">Scheduled Service &amp; Repairs</div>
+              <div className="text-xs font-semibold text-[#536675] mb-1">Scheduled Service &amp; Repairs</div>
               <div className="divide-y divide-[#E2E7E8]">
                 {data.upcomingMaintenance.slice(0, 4).map((m) => (
                   <div
                     key={m.id}
-                    className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 text-xs"
+                    className="py-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 text-xs"
                   >
                     <div className="min-w-0">
                       <span className="font-mono-num font-semibold text-[#172B3A] mr-2">
@@ -536,12 +565,12 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
             </div>
 
             <div className="pt-2 border-t border-[#E2E7E8]">
-              <div className="text-xs font-semibold text-[#536675] mb-1.5">Nearest Insurance Expiries</div>
+              <div className="text-xs font-semibold text-[#536675] mb-1">Nearest Insurance Expiries</div>
               <div className="divide-y divide-[#E2E7E8]">
                 {data.insuranceReminders.slice(0, 3).map((ins) => (
                   <div
                     key={ins.id}
-                    className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 text-xs"
+                    className="py-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 text-xs"
                   >
                     <div className="min-w-0">
                       <span className="font-mono-num font-semibold text-[#172B3A] mr-2">

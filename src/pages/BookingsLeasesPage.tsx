@@ -227,9 +227,9 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5">
       {/* Header + Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <div>
           <h2 className="text-lg font-display font-bold text-[#172B3A]">Bookings &amp; Leasing Lifecycle</h2>
           <p className="text-xs sm:text-sm text-[#75818A]">
@@ -250,7 +250,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                 setBReturnAt(new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 16));
                 setBookingModalOpen(true);
               }}
-              className="h-10 px-4 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="h-9 px-3.5 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
               <span>New Booking</span>
@@ -260,7 +260,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
             <button
               type="button"
               onClick={() => openActivateModal(null)}
-              className="h-10 px-4 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="h-9 px-3.5 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>Direct Collection / Lease</span>
@@ -274,7 +274,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
         <button
           type="button"
           onClick={() => setSubTab('LEASES')}
-          className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+          className={`px-3.5 py-2 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
             subTab === 'LEASES'
               ? 'border-[#B87948] text-[#172B3A]'
               : 'border-transparent text-[#75818A] hover:text-[#172B3A]'
@@ -285,7 +285,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
         <button
           type="button"
           onClick={() => setSubTab('BOOKINGS')}
-          className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+          className={`px-3.5 py-2 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
             subTab === 'BOOKINGS'
               ? 'border-[#B87948] text-[#172B3A]'
               : 'border-transparent text-[#75818A] hover:text-[#172B3A]'
@@ -296,17 +296,17 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
       </div>
 
       {error && (
-        <div className="p-4 bg-red-50 border border-red-200 rounded-md text-sm text-red-800">{error}</div>
+        <div className="p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-800">{error}</div>
       )}
 
       {loading ? (
-        <div className="h-56 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
+        <div className="h-48 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
       ) : subTab === 'LEASES' ? (
         <>
           {/* Mobile Leases List (< md) */}
-          <div className="md:hidden space-y-3">
+          <div className="md:hidden space-y-2.5">
             {filteredLeases.map((l) => (
-              <div key={l.id} className="bg-white border border-[#E2E7E8] rounded-md p-4 space-y-3">
+              <div key={l.id} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="font-mono-num text-xs font-semibold text-[#172B3A]">{l.lease_ref}</div>
@@ -336,7 +336,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                 </div>
 
                 {hasPerm(user, 'manage_leases') && (
-                  <div className="flex flex-wrap gap-2 pt-1">
+                  <div className="flex flex-wrap gap-2 pt-0.5">
                     {(l.status === 'ACTIVE' || l.status === 'OVERDUE') && (
                       <button
                         type="button"
@@ -345,7 +345,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                           setReturnLease(l);
                           setRetMileage(String(l.collection_mileage + 150));
                         }}
-                        className="flex-1 h-10 px-3 bg-[#172B3A] text-white rounded text-xs font-semibold"
+                        className="flex-1 h-9 px-3 bg-[#172B3A] text-white rounded text-xs font-semibold"
                       >
                         Record Actual Return
                       </button>
@@ -359,7 +359,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                           setInspMileage(String(l.return_mileage || l.collection_mileage));
                           setInspDamageFound(false);
                         }}
-                        className="flex-1 h-10 px-3 bg-[#B87948] text-white rounded text-xs font-semibold"
+                        className="flex-1 h-9 px-3 bg-[#B87948] text-white rounded text-xs font-semibold"
                       >
                         Complete Return Inspection
                       </button>
@@ -375,36 +375,36 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] text-xs font-semibold text-[#536675]">
-                  <th className="py-3 px-4">Lease Ref</th>
-                  <th className="py-3 px-4">Vehicle</th>
-                  <th className="py-3 px-4">Client</th>
-                  <th className="py-3 px-4">Schedule (Expected vs Actual)</th>
-                  <th className="py-3 px-4 text-right">Agreed / Balance</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Workflow Action</th>
+                  <th className="py-2.5 px-3.5">Lease Ref</th>
+                  <th className="py-2.5 px-3.5">Vehicle</th>
+                  <th className="py-2.5 px-3.5">Client</th>
+                  <th className="py-2.5 px-3.5">Schedule (Expected vs Actual)</th>
+                  <th className="py-2.5 px-3.5 text-right">Agreed / Balance</th>
+                  <th className="py-2.5 px-3.5">Status</th>
+                  <th className="py-2.5 px-3.5 text-right">Workflow Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E7E8] text-sm">
                 {filteredLeases.map((l) => (
                   <tr key={l.id} className="hover:bg-[#F7F8F6]/60">
-                    <td className="py-3 px-4 font-mono-num text-xs font-semibold text-[#172B3A] whitespace-nowrap">
+                    <td className="py-2.5 px-3.5 font-mono-num text-xs font-semibold text-[#172B3A] whitespace-nowrap">
                       {l.lease_ref}
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-3.5">
                       <div className="font-mono-num font-semibold text-xs text-[#172B3A]">{l.registration_number}</div>
                       <div className="text-xs text-[#75818A]">{l.make} {l.model}</div>
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-3.5">
                       <div className="text-xs font-medium text-[#202B33]">{l.client_name}</div>
                       <div className="text-[11px] font-mono-num text-[#75818A]">{l.client_phone}</div>
                     </td>
-                    <td className="py-3 px-4 text-xs">
+                    <td className="py-2.5 px-3.5 text-xs">
                       <div className="font-mono-num text-[#202B33]">Exp: {formatDateTime(l.expected_return_at)}</div>
                       <div className="font-mono-num text-[#75818A]">
                         Act: {l.actual_return_at ? formatDateTime(l.actual_return_at) : 'Not returned yet'}
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-right text-xs font-mono-num">
+                    <td className="py-2.5 px-3.5 text-right text-xs font-mono-num">
                       <div className="text-[#172B3A]">{formatKSh(l.agreed_charge_cents)}</div>
                       <div
                         className={
@@ -414,10 +414,10 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                         Bal: {formatKSh(l.financials.outstandingBalanceCents)}
                       </div>
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-3.5">
                       <StatusBadge status={l.status} />
                     </td>
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                    <td className="py-2.5 px-3.5 text-right whitespace-nowrap">
                       {hasPerm(user, 'manage_leases') && (l.status === 'ACTIVE' || l.status === 'OVERDUE') && (
                         <button
                           type="button"
@@ -460,9 +460,9 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
       ) : (
         /* BOOKINGS TAB */
         <>
-          <div className="md:hidden space-y-3">
+          <div className="md:hidden space-y-2.5">
             {filteredBookings.map((b) => (
-              <div key={b.id} className="bg-white border border-[#E2E7E8] rounded-md p-4 space-y-2.5">
+              <div key={b.id} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="font-mono-num text-xs font-semibold text-[#172B3A]">{b.booking_ref}</div>
@@ -476,36 +476,36 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                   {formatDateTime(b.collection_at)} → {formatDateTime(b.expected_return_at)} · {formatKSh(b.agreed_charge_cents)}
                 </div>
                 {b.status === 'CONFIRMED' && hasPerm(user, 'manage_leases') && (
-                  <div className="flex gap-2 pt-1">
+                  <div className="flex gap-2 pt-0.5">
                     <button
                       type="button"
                       onClick={() => openActivateModal(b)}
-                      className="flex-1 h-10 bg-[#B87948] text-white rounded text-xs font-semibold"
+                      className="flex-1 h-9 bg-[#B87948] text-white rounded text-xs font-semibold"
                     >
                       Collect &amp; Activate Lease
                     </button>
                     <button
                       type="button"
                       onClick={() => handleBookingStatus(b.id, 'CANCELLED')}
-                      className="h-10 px-3 border border-[#E2E7E8] rounded text-xs text-[#536675]"
+                      className="h-9 px-3 border border-[#E2E7E8] rounded text-xs text-[#536675]"
                     >
                       Cancel
                     </button>
                   </div>
                 )}
                 {b.status === 'ENQUIRY' && hasPerm(user, 'manage_bookings') && (
-                  <div className="flex gap-2 pt-1">
+                  <div className="flex gap-2 pt-0.5">
                     <button
                       type="button"
                       onClick={() => handleBookingStatus(b.id, 'CONFIRMED')}
-                      className="flex-1 h-10 bg-[#172B3A] text-white rounded text-xs font-semibold"
+                      className="flex-1 h-9 bg-[#172B3A] text-white rounded text-xs font-semibold"
                     >
                       Confirm Booking
                     </button>
                     <button
                       type="button"
                       onClick={() => handleBookingStatus(b.id, 'CANCELLED')}
-                      className="h-10 px-3 border border-[#E2E7E8] rounded text-xs text-[#536675]"
+                      className="h-9 px-3 border border-[#E2E7E8] rounded text-xs text-[#536675]"
                     >
                       Cancel
                     </button>
@@ -519,35 +519,35 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] text-xs font-semibold text-[#536675]">
-                  <th className="py-3 px-4">Booking Ref</th>
-                  <th className="py-3 px-4">Vehicle</th>
-                  <th className="py-3 px-4">Client</th>
-                  <th className="py-3 px-4">Collection → Return</th>
-                  <th className="py-3 px-4 text-right">Agreed Charge</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Action</th>
+                  <th className="py-2.5 px-3.5">Booking Ref</th>
+                  <th className="py-2.5 px-3.5">Vehicle</th>
+                  <th className="py-2.5 px-3.5">Client</th>
+                  <th className="py-2.5 px-3.5">Collection → Return</th>
+                  <th className="py-2.5 px-3.5 text-right">Agreed Charge</th>
+                  <th className="py-2.5 px-3.5">Status</th>
+                  <th className="py-2.5 px-3.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E7E8] text-sm">
                 {filteredBookings.map((b) => (
                   <tr key={b.id} className="hover:bg-[#F7F8F6]/60">
-                    <td className="py-3 px-4 font-mono-num text-xs font-semibold text-[#172B3A]">{b.booking_ref}</td>
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-3.5 font-mono-num text-xs font-semibold text-[#172B3A]">{b.booking_ref}</td>
+                    <td className="py-2.5 px-3.5">
                       <div className="font-mono-num text-xs font-semibold text-[#172B3A]">{b.registration_number}</div>
                       <div className="text-xs text-[#75818A]">{b.make} {b.model}</div>
                     </td>
-                    <td className="py-3 px-4 text-xs font-medium text-[#202B33]">{b.client_name}</td>
-                    <td className="py-3 px-4 text-xs font-mono-num text-[#536675]">
+                    <td className="py-2.5 px-3.5 text-xs font-medium text-[#202B33]">{b.client_name}</td>
+                    <td className="py-2.5 px-3.5 text-xs font-mono-num text-[#536675]">
                       <div>{formatDateTime(b.collection_at)}</div>
                       <div>{formatDateTime(b.expected_return_at)}</div>
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num text-xs font-semibold text-[#172B3A]">
+                    <td className="py-2.5 px-3.5 text-right font-mono-num text-xs font-semibold text-[#172B3A]">
                       {formatKSh(b.agreed_charge_cents)}
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-3.5">
                       <StatusBadge status={b.status} />
                     </td>
-                    <td className="py-3 px-4 text-right whitespace-nowrap space-x-2">
+                    <td className="py-2.5 px-3.5 text-right whitespace-nowrap space-x-2">
                       {b.status === 'CONFIRMED' && hasPerm(user, 'manage_leases') && (
                         <>
                           <button

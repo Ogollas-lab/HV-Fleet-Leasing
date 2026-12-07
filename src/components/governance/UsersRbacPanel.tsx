@@ -183,7 +183,7 @@ export function UsersRbacPanel({ currentUser, users, rbacData, onRefresh }: User
   const adminCount = users.filter((u) => u.role === 'ADMIN').length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {feedback && (
         <div
           className={`p-3 rounded-md text-xs sm:text-sm border ${
@@ -198,28 +198,28 @@ export function UsersRbacPanel({ currentUser, users, rbacData, onRefresh }: User
 
       {canManageUsers ? (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="bg-white border border-[#E2E7E8] rounded-md p-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
               <div className="text-xs text-[#75818A]">Staff Accounts</div>
-              <div className="text-xl font-display font-bold font-mono-num text-[#172B3A] mt-1">{users.length}</div>
+              <div className="text-xl font-display font-bold font-mono-num text-[#172B3A] mt-0.5">{users.length}</div>
             </div>
-            <div className="bg-white border border-[#E2E7E8] rounded-md p-4">
+            <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
               <div className="text-xs text-[#75818A]">Active Access</div>
-              <div className="text-xl font-display font-bold font-mono-num text-emerald-700 mt-1">{activeCount}</div>
+              <div className="text-xl font-display font-bold font-mono-num text-emerald-700 mt-0.5">{activeCount}</div>
             </div>
-            <div className="bg-white border border-[#E2E7E8] rounded-md p-4">
+            <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
               <div className="text-xs text-[#75818A]">Administrators</div>
-              <div className="text-xl font-display font-bold font-mono-num text-[#172B3A] mt-1">{adminCount}</div>
+              <div className="text-xl font-display font-bold font-mono-num text-[#172B3A] mt-0.5">{adminCount}</div>
             </div>
-            <div className="bg-white border border-[#E2E7E8] rounded-md p-4">
+            <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
               <div className="text-xs text-[#75818A]">Custom Permission Sets</div>
-              <div className="text-xl font-display font-bold font-mono-num text-[#B87948] mt-1">
+              <div className="text-xl font-display font-bold font-mono-num text-[#B87948] mt-0.5">
                 {customOverrideCount}
               </div>
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
             <div>
               <h3 className="text-sm font-semibold text-[#172B3A]">Registered Staff &amp; Role Assignments</h3>
               <p className="text-xs text-[#75818A]">
@@ -229,7 +229,7 @@ export function UsersRbacPanel({ currentUser, users, rbacData, onRefresh }: User
             <button
               type="button"
               onClick={openCreateModal}
-              className="h-10 px-4 bg-[#172B3A] hover:bg-[#223d52] text-white rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+              className="h-9 px-3.5 bg-[#172B3A] hover:bg-[#223d52] text-white rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Staff Account</span>
@@ -237,9 +237,9 @@ export function UsersRbacPanel({ currentUser, users, rbacData, onRefresh }: User
           </div>
 
           {/* Mobile cards */}
-          <div className="md:hidden space-y-3">
+          <div className="md:hidden space-y-2.5">
             {users.map((u) => (
-              <div key={u.id} className="bg-white border border-[#E2E7E8] rounded-md p-4 space-y-3 text-xs">
+              <div key={u.id} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-2 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="font-semibold text-[#172B3A] text-sm truncate">{u.full_name}</div>
@@ -268,7 +268,7 @@ export function UsersRbacPanel({ currentUser, users, rbacData, onRefresh }: User
                   <button
                     type="button"
                     onClick={() => openEditModal(u)}
-                    className="flex-1 h-10 border border-[#E2E7E8] rounded font-medium text-[#172B3A] bg-[#F7F8F6] inline-flex items-center justify-center gap-1.5"
+                    className="flex-1 h-9 border border-[#E2E7E8] rounded font-medium text-[#172B3A] bg-[#F7F8F6] inline-flex items-center justify-center gap-1.5"
                   >
                     <SlidersHorizontal className="w-3.5 h-3.5 text-[#B87948]" />
                     <span>Edit Access</span>
@@ -277,7 +277,7 @@ export function UsersRbacPanel({ currentUser, users, rbacData, onRefresh }: User
                     <button
                       type="button"
                       onClick={() => handleToggleActive(u)}
-                      className="flex-1 h-10 border border-[#E2E7E8] rounded font-medium text-[#172B3A] bg-white"
+                      className="flex-1 h-9 border border-[#E2E7E8] rounded font-medium text-[#172B3A] bg-white"
                     >
                       {u.is_active === 1 ? 'Deactivate' : 'Activate'}
                     </button>
@@ -292,25 +292,25 @@ export function UsersRbacPanel({ currentUser, users, rbacData, onRefresh }: User
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] font-semibold text-[#536675]">
-                  <th className="py-3 px-4">User</th>
-                  <th className="py-3 px-4">Role</th>
-                  <th className="py-3 px-4">Permission Scope</th>
-                  <th className="py-3 px-4">Last Login</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Controls</th>
+                  <th className="py-2.5 px-3.5">User</th>
+                  <th className="py-2.5 px-3.5">Role</th>
+                  <th className="py-2.5 px-3.5">Permission Scope</th>
+                  <th className="py-2.5 px-3.5">Last Login</th>
+                  <th className="py-2.5 px-3.5">Status</th>
+                  <th className="py-2.5 px-3.5 text-right">Controls</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E7E8]">
                 {users.map((u) => (
                   <tr key={u.id} className="hover:bg-[#F7F8F6]/60">
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-3.5">
                       <div className="font-semibold text-[#172B3A]">{u.full_name}</div>
                       <div className="font-mono-num text-[#75818A]">
                         @{u.username} · {u.email}
                       </div>
                     </td>
-                    <td className="py-3 px-4 font-medium text-[#202B33] whitespace-nowrap">{humanizeCode(u.role)}</td>
-                    <td className="py-3 px-4 text-[#536675]">
+                    <td className="py-2.5 px-3.5 font-medium text-[#202B33] whitespace-nowrap">{humanizeCode(u.role)}</td>
+                    <td className="py-2.5 px-3.5 text-[#536675]">
                       <span className="font-mono-num font-semibold text-[#172B3A]">
                         {u.effectivePermissions.length}
                       </span>{' '}
@@ -319,16 +319,16 @@ export function UsersRbacPanel({ currentUser, users, rbacData, onRefresh }: User
                         {u.hasCustomPermissions ? 'Custom Override' : 'Role Default'}
                       </span>
                     </td>
-                    <td className="py-3 px-4 font-mono-num text-[#75818A] whitespace-nowrap">
+                    <td className="py-2.5 px-3.5 font-mono-num text-[#75818A] whitespace-nowrap">
                       {u.last_login_at ? formatDateTime(u.last_login_at) : 'Never'}
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-3.5">
                       <StatusBadge
                         status={u.is_active === 1 ? 'AVAILABLE' : 'UNAVAILABLE'}
                         label={u.is_active === 1 ? 'Active' : 'Deactivated'}
                       />
                     </td>
-                    <td className="py-3 px-4 text-right whitespace-nowrap space-x-2">
+                    <td className="py-2.5 px-3.5 text-right whitespace-nowrap space-x-2">
                       <button
                         type="button"
                         onClick={() => openEditModal(u)}
@@ -354,7 +354,7 @@ export function UsersRbacPanel({ currentUser, users, rbacData, onRefresh }: User
           </div>
         </>
       ) : (
-        <div className="bg-white border border-[#E2E7E8] rounded-md p-4 flex items-start gap-3 text-xs text-[#536675]">
+        <div className="bg-white border border-[#E2E7E8] rounded-md p-3.5 flex items-start gap-2.5 text-xs text-[#536675]">
           <Lock className="w-4 h-4 text-[#B87948] shrink-0 mt-0.5" />
           <div>
             <div className="font-semibold text-[#172B3A]">Read-Only Role Matrix Inspection</div>
@@ -369,7 +369,7 @@ export function UsersRbacPanel({ currentUser, users, rbacData, onRefresh }: User
       {/* Role-Based Access Control Baseline Matrix */}
       {rbacData && (
         <div className="bg-white border border-[#E2E7E8] rounded-md overflow-hidden">
-          <div className="p-4 border-b border-[#E2E7E8] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="p-3.5 border-b border-[#E2E7E8] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
             <div>
               <h3 className="text-sm font-semibold text-[#172B3A]">Role-Based Access Control (RBAC) Matrix</h3>
               <p className="text-xs text-[#75818A]">
@@ -403,11 +403,11 @@ export function UsersRbacPanel({ currentUser, users, rbacData, onRefresh }: User
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] font-semibold text-[#536675]">
-                  <th className="py-2.5 px-4">Permission</th>
-                  <th className="py-2.5 px-4">Scope</th>
-                  <th className="py-2.5 px-4 text-center">Admin</th>
-                  <th className="py-2.5 px-4 text-center">Employee</th>
-                  <th className="py-2.5 px-4 text-center">Developer</th>
+                  <th className="py-2 px-3.5">Permission</th>
+                  <th className="py-2 px-3.5">Scope</th>
+                  <th className="py-2 px-3.5 text-center">Admin</th>
+                  <th className="py-2 px-3.5 text-center">Employee</th>
+                  <th className="py-2 px-3.5 text-center">Developer</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E7E8]">
@@ -417,16 +417,16 @@ export function UsersRbacPanel({ currentUser, users, rbacData, onRefresh }: User
                   const hasDev = rbacData.rolePermissions.DEVELOPER.includes(perm.key);
                   return (
                     <tr key={perm.key} className="hover:bg-[#F7F8F6]/50">
-                      <td className="py-2.5 px-4">
+                      <td className="py-2 px-3.5">
                         <div className="font-semibold text-[#172B3A]">{perm.label}</div>
                         <div className="text-[11px] text-[#75818A]">
                           <span className="font-mono-num">{perm.key}</span> · {perm.description}
                         </div>
                       </td>
-                      <td className="py-2.5 px-4 text-[#536675] whitespace-nowrap">
+                      <td className="py-2 px-3.5 text-[#536675] whitespace-nowrap">
                         {perm.sensitive ? 'Confidential / Admin' : GROUP_LABELS[perm.group]}
                       </td>
-                      <td className="py-2.5 px-4 text-center">
+                      <td className="py-2 px-3.5 text-center">
                         {hasAdmin ? (
                           <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
                             <Check className="w-3.5 h-3.5" /> Granted
@@ -435,7 +435,7 @@ export function UsersRbacPanel({ currentUser, users, rbacData, onRefresh }: User
                           <span className="text-[#75818A]">Restricted</span>
                         )}
                       </td>
-                      <td className="py-2.5 px-4 text-center">
+                      <td className="py-2 px-3.5 text-center">
                         {hasEmp ? (
                           <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
                             <Check className="w-3.5 h-3.5" /> Granted
@@ -444,7 +444,7 @@ export function UsersRbacPanel({ currentUser, users, rbacData, onRefresh }: User
                           <span className="text-[#75818A]">Restricted</span>
                         )}
                       </td>
-                      <td className="py-2.5 px-4 text-center">
+                      <td className="py-2 px-3.5 text-center">
                         {hasDev ? (
                           <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
                             <Check className="w-3.5 h-3.5" /> Granted

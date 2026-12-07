@@ -9,39 +9,38 @@ export class ApiError extends Error {
   }
 }
 
+function resolveApiBase(): string {
+  const raw = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+  if (!raw) return '/api';
+  const stripped = raw.replace(/\/+$/, '');
+  return stripped.endsWith('/api') ? stripped : `${stripped}/api`;
+}
+
+const API_BASE = resolveApiBase();
+
 function getCookie(name: string): string | null {
+  if (typeof document === 'undefined') return null;
   const match = document.cookie.match(new RegExp(`(^| )${name}=([^;]+)`));
   return match ? decodeURIComponent(match[2]) : null;
 }
 
-const SESSION_STORAGE_KEY = 'hv_fleet_session_token';
+// Keep session and CSRF tokens strictly in JS memory (persistent cross-site sessions use HttpOnly Secure SameSite=None cookies)
 let memorySessionToken: string | null = null;
+let memoryCsrfToken: string | null = null;
 
 export function getSessionToken(): string | null {
-  if (memorySessionToken) return memorySessionToken;
-  try {
-    const stored = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
-    if (stored) {
-      memorySessionToken = stored;
-      return stored;
-    }
-  } catch {
-    // Ignore storage restriction errors in sandboxed iframes
-  }
-  return null;
+  return memorySessionToken;
 }
 
 export function setSessionToken(token: string | null): void {
   memorySessionToken = token;
-  try {
-    if (token) {
-      window.sessionStorage.setItem(SESSION_STORAGE_KEY, token);
-    } else {
-      window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
-    }
-  } catch {
-    // Ignore storage restriction errors
+  if (!token) {
+    memoryCsrfToken = null;
   }
+}
+
+export function setCsrfToken(token: string | null): void {
+  memoryCsrfToken = token;
 }
 
 type UnauthorizedHandler = () => void;
@@ -68,17 +67,26 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
   }
 
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
-    const csrf = getCookie('hv_fleet_csrf');
+    const csrf = memoryCsrfToken || getCookie('hv_fleet_csrf');
     if (csrf) {
       headers['X-CSRF-Token'] = csrf;
     }
   }
 
-  const res = await fetch(`/api${path}`, {
-    ...options,
-    credentials: 'same-origin',
-    headers,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      credentials: 'include',
+      headers,
+    });
+  } catch {
+    throw new ApiError(
+      'Unable to reach the API server. Please check your connection or verify the backend service is awake.',
+      0,
+      'NETWORK_ERROR'
+    );
+  }
 
   if (res.status === 401) {
     if (path === '/auth/me') {
@@ -91,6 +99,10 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
 
   const contentType = res.headers.get('content-type') || '';
   const data = contentType.includes('application/json') ? await res.json().catch(() => ({})) : {};
+
+  if (res.ok && data && typeof data === 'object' && typeof (data as { csrfToken?: unknown }).csrfToken === 'string') {
+    memoryCsrfToken = (data as { csrfToken: string }).csrfToken;
+  }
 
   if (!res.ok) {
     throw new ApiError(
@@ -110,10 +122,16 @@ export async function downloadProtectedDocument(contractId: number, fallbackFile
     headers['Authorization'] = `Bearer ${sessionToken}`;
   }
 
-  const res = await fetch(`/api/contracts/${contractId}/download`, {
-    credentials: 'same-origin',
-    headers,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/contracts/${contractId}/download`, {
+      credentials: 'include',
+      headers,
+    });
+  } catch {
+    throw new ApiError('Unable to reach the document server.', 0, 'NETWORK_ERROR');
+  }
+
   if (res.status === 401) {
     setSessionToken(null);
     if (onUnauthorized) onUnauthorized();

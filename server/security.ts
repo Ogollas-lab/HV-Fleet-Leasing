@@ -221,6 +221,7 @@ export function setAuthCookies(req: Request, res: Response, token: string): stri
     httpOnly: true,
     sameSite: isHttps ? 'none' : 'lax',
     secure: isHttps,
+    ...(isHttps ? { partitioned: true } : {}),
     maxAge: SESSION_TTL_MS,
     path: '/',
   });
@@ -228,6 +229,7 @@ export function setAuthCookies(req: Request, res: Response, token: string): stri
     httpOnly: false,
     sameSite: isHttps ? 'none' : 'lax',
     secure: isHttps,
+    ...(isHttps ? { partitioned: true } : {}),
     maxAge: SESSION_TTL_MS,
     path: '/',
   });
@@ -240,6 +242,7 @@ export function clearAuthCookies(req: Request, res: Response): void {
     path: '/',
     sameSite: (isHttps ? 'none' : 'lax') as 'none' | 'lax',
     secure: isHttps,
+    ...(isHttps ? { partitioned: true } : {}),
   };
   res.clearCookie(SESSION_COOKIE_NAME, opts);
   res.clearCookie(CSRF_COOKIE_NAME, opts);
@@ -369,8 +372,21 @@ export function checkLoginRateLimit(key: string): { allowed: boolean; retryAfter
   return { allowed: true };
 }
 
+function pruneExpiredLoginAttempts(now: number): void {
+  for (const [entryKey, bucket] of loginAttempts.entries()) {
+    const expiredWindow = now - bucket.firstAttemptAt > ATTEMPT_WINDOW_MS;
+    const lockExpired = bucket.lockedUntil <= now;
+    if (expiredWindow && lockExpired) {
+      loginAttempts.delete(entryKey);
+    }
+  }
+}
+
 export function recordLoginFailure(key: string): void {
   const now = Date.now();
+  if (loginAttempts.size > 500) {
+    pruneExpiredLoginAttempts(now);
+  }
   const bucket = loginAttempts.get(key);
   if (!bucket || now - bucket.firstAttemptAt > ATTEMPT_WINDOW_MS) {
     loginAttempts.set(key, { count: 1, firstAttemptAt: now, lockedUntil: 0 });
@@ -405,7 +421,13 @@ export function saveValidatedBase64Document(
   originalName: string,
   mimeType: string,
   base64Content: string
-): { storedFilename: string; cleanOriginalName: string; byteSize: number; mimeType: string } {
+): {
+  storedFilename: string;
+  cleanOriginalName: string;
+  byteSize: number;
+  mimeType: string;
+  normalizedBase64: string;
+} {
   const cleanOriginalName = path.basename(originalName).replace(/[^a-zA-Z0-9._-]/g, '_');
   const ext = path.extname(cleanOriginalName).toLowerCase();
   if (!ALLOWED_EXTENSIONS.has(ext) || !ALLOWED_MIME_TYPES.has(mimeType)) {
@@ -430,7 +452,7 @@ export function saveValidatedBase64Document(
   }
 
   const storedFilename = `${crypto.randomUUID()}${ext}`;
-  const destPath = path.join(STORAGE_DIR, storedFilename);
+  const destPath = path.resolve(STORAGE_DIR, storedFilename);
   fs.writeFileSync(destPath, buffer);
 
   return {
@@ -438,13 +460,15 @@ export function saveValidatedBase64Document(
     cleanOriginalName,
     byteSize: buffer.length,
     mimeType,
+    normalizedBase64: buffer.toString('base64'),
   };
 }
 
 export function getDocumentStoragePath(storedFilename: string): string | null {
   const safeName = path.basename(storedFilename);
-  const fullPath = path.join(STORAGE_DIR, safeName);
-  if (!fullPath.startsWith(STORAGE_DIR)) return null;
+  if (!safeName || safeName === '.' || safeName === '..') return null;
+  const fullPath = path.resolve(STORAGE_DIR, safeName);
+  if (!fullPath.startsWith(STORAGE_DIR + path.sep)) return null;
   if (!fs.existsSync(fullPath)) return null;
   return fullPath;
 }

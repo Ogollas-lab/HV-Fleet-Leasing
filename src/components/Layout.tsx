@@ -136,7 +136,7 @@ export function Layout({
 
   const SidebarContent = (
     <div className="flex flex-col h-full bg-[#172B3A] text-white">
-      <div className="px-5 py-5 border-b border-white/10">
+      <div className="px-4 py-3.5 border-b border-white/10">
         <div className="text-base font-display font-bold tracking-tight text-white whitespace-nowrap">
           HV Fleet &amp; Leasing
         </div>
@@ -149,7 +149,7 @@ export function Layout({
         </div>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label="Main navigation">
+      <nav className="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-0.5" aria-label="Main navigation">
         {visibleNav.map((item) => {
           const Icon = item.icon;
           const isActive = item.id === activeTab;
@@ -161,7 +161,7 @@ export function Layout({
                 onSelectTab(item.id);
                 setDrawerOpen(false);
               }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-md text-sm font-medium transition-colors text-left ${
+              className={`w-full flex items-center gap-2.5 px-3 py-2 min-h-[40px] rounded-md text-sm font-medium transition-colors text-left ${
                 isActive
                   ? 'bg-[#B87948] text-white'
                   : 'text-white/80 hover:bg-white/10 hover:text-white'
@@ -174,16 +174,16 @@ export function Layout({
         })}
       </nav>
 
-      <div className="p-4 border-t border-white/10 space-y-2">
-        <div className="px-2 py-1">
+      <div className="p-3 border-t border-white/10 space-y-1.5">
+        <div className="px-2 py-0.5">
           <div className="text-xs font-medium text-white truncate">{user.fullName}</div>
           <div className="text-[11px] text-white/65 truncate">{humanizeCode(user.role)} Access</div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setPasswordModalOpen(true)}
-            className="flex-1 min-h-[40px] flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white/85 bg-white/10 hover:bg-white/15 rounded transition-colors whitespace-nowrap"
+            className="flex-1 min-h-[38px] flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white/85 bg-white/10 hover:bg-white/15 rounded transition-colors whitespace-nowrap"
           >
             <KeyRound className="w-3.5 h-3.5" />
             <span>Password</span>
@@ -191,7 +191,7 @@ export function Layout({
           <button
             type="button"
             onClick={onLogout}
-            className="flex-1 min-h-[40px] flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white/85 bg-white/10 hover:bg-red-600/80 rounded transition-colors whitespace-nowrap"
+            className="flex-1 min-h-[38px] flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white/85 bg-white/10 hover:bg-red-600/80 rounded transition-colors whitespace-nowrap"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Sign Out</span>
@@ -202,10 +202,10 @@ export function Layout({
   );
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden flex bg-[#F7F8F6]">
+    <div className="min-h-screen w-full overflow-x-clip flex bg-[#F7F8F6]">
       {/* Desktop Persistent Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 border-r border-[#E2E7E8]">
-        <div className="sticky top-0 h-screen">{SidebarContent}</div>
+      <aside className="hidden lg:block w-60 xl:w-64 shrink-0 bg-[#172B3A] border-r border-[#E2E7E8]">
+        <div className="sticky top-0 h-dvh">{SidebarContent}</div>
       </aside>
 
       {/* Mobile / Tablet Slide-over Drawer */}
@@ -216,12 +216,12 @@ export function Layout({
             onClick={() => setDrawerOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative w-72 max-w-[85vw] h-full z-10 shadow-2xl">
+          <aside className="relative w-64 max-w-[85vw] h-full z-10 shadow-2xl">
             <button
               type="button"
               onClick={() => setDrawerOpen(false)}
               aria-label="Close navigation menu"
-              className="absolute top-3 right-3 min-w-[44px] min-h-[44px] flex items-center justify-center text-white/80 hover:text-white rounded-md"
+              className="absolute top-2.5 right-2.5 min-w-[44px] min-h-[44px] flex items-center justify-center text-white/80 hover:text-white rounded-md"
             >
               <X className="w-5 h-5" />
             </button>
@@ -232,8 +232,8 @@ export function Layout({
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Bar (compact <= 64px, single-row responsive) */}
-        <header className="sticky top-0 z-30 h-14 lg:h-16 bg-white border-b border-[#E2E7E8] px-3 sm:px-6 flex items-center justify-between gap-3">
+        {/* Top Bar (compact <= 56px, single-row responsive) */}
+        <header className="sticky top-0 z-30 h-14 bg-white border-b border-[#E2E7E8] px-3 sm:px-5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
@@ -248,7 +248,7 @@ export function Layout({
             </h1>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             {/* Search Box on Tablet/Desktop */}
             <div className="hidden md:flex items-center relative w-56 lg:w-64">
               <Search className="w-4 h-4 text-[#75818A] absolute left-3 pointer-events-none" />
@@ -334,7 +334,7 @@ export function Layout({
         </header>
 
         {/* Mobile Quick Filter Bar (below header, only on < md) */}
-        <div className="md:hidden px-3 pt-3">
+        <div className="md:hidden px-3 pt-2.5">
           <div className="relative flex items-center">
             <Search className="w-4 h-4 text-[#75818A] absolute left-3 pointer-events-none" />
             <input
@@ -343,12 +343,12 @@ export function Layout({
               onChange={(e) => onGlobalSearchChange(e.target.value)}
               placeholder="Filter plate, client, reference..."
               aria-label="Mobile quick filter"
-              className="w-full h-11 pl-9 pr-3 text-sm bg-white border border-[#E2E7E8] rounded-md text-[#202B33] placeholder:text-[#75818A] focus:border-[#B87948] focus:outline-none"
+              className="w-full h-10 pl-9 pr-3 text-sm bg-white border border-[#E2E7E8] rounded-md text-[#202B33] placeholder:text-[#75818A] focus:border-[#B87948] focus:outline-none"
             />
           </div>
         </div>
 
-        <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto min-w-0">
+        <main className="flex-1 p-3 sm:p-4 max-w-[1600px] w-full mx-auto min-w-0">
           {children}
         </main>
       </div>

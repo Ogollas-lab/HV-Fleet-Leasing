@@ -145,8 +145,8 @@ export function ReportsPage({ user }: ReportsPageProps) {
   }, [data]);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <div>
           <h2 className="text-lg font-display font-bold text-[#172B3A]">
             {user.role === 'ADMIN' ? 'Financial & Operational Analytics' : 'Operational Fleet Reports'}
@@ -167,7 +167,7 @@ export function ReportsPage({ user }: ReportsPageProps) {
               key={p.id}
               type="button"
               onClick={() => setPeriod(p.id as typeof period)}
-              className={`h-9 px-3 rounded-md text-xs font-medium border whitespace-nowrap ${
+              className={`h-8 px-2.5 rounded-md text-xs font-medium border whitespace-nowrap ${
                 period === p.id
                   ? 'bg-[#172B3A] text-white border-[#172B3A]'
                   : 'bg-white text-[#536675] border-[#E2E7E8]'
@@ -180,48 +180,54 @@ export function ReportsPage({ user }: ReportsPageProps) {
       </div>
 
       {loading || !data ? (
-        <div className="h-64 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
+        <div className="h-52 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
       ) : (
         <>
           {/* Admin Financial Charts */}
           {user.role === 'ADMIN' && data.financialReport && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-8 bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5 min-w-0">
-                <h3 className="text-base font-semibold text-[#172B3A] mb-1">
-                  Vehicle Revenue vs Costs &amp; Profitability Comparison
-                </h3>
-                <p className="text-xs text-[#75818A] mb-4">
-                  Distinguishes rental revenue from actual business contribution per vehicle.
-                </p>
-                {financialChart && <ChartCanvas config={financialChart} heightClass="h-64 sm:h-72" />}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+              <div className="lg:col-span-8 bg-white border border-[#E2E7E8] rounded-md p-4 min-w-0 flex flex-col justify-between">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#172B3A] mb-0.5">
+                    Vehicle Revenue vs Costs &amp; Profitability Comparison
+                  </h3>
+                  <p className="text-xs text-[#75818A] mb-2.5">
+                    Distinguishes rental revenue from actual business contribution per vehicle.
+                  </p>
+                </div>
+                {financialChart && <ChartCanvas config={financialChart} heightClass="h-56 sm:h-60" />}
               </div>
-              <div className="lg:col-span-4 bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5 min-w-0">
-                <h3 className="text-base font-semibold text-[#172B3A] mb-1">Expenses by Category</h3>
-                <p className="text-xs text-[#75818A] mb-4">Active non-reversed expenditure breakdown</p>
+              <div className="lg:col-span-4 bg-white border border-[#E2E7E8] rounded-md p-4 min-w-0 flex flex-col justify-between">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#172B3A] mb-0.5">Expenses by Category</h3>
+                  <p className="text-xs text-[#75818A] mb-2.5">Active non-reversed expenditure breakdown</p>
+                </div>
                 {expenseCatChart ? (
-                  <ChartCanvas config={expenseCatChart} heightClass="h-60 sm:h-64" />
+                  <ChartCanvas config={expenseCatChart} heightClass="h-52 sm:h-56" />
                 ) : (
-                  <p className="text-sm text-[#75818A] py-12 text-center">No expenses recorded in this period.</p>
+                  <p className="text-sm text-[#75818A] py-8 text-center">No expenses recorded in this period.</p>
                 )}
               </div>
             </div>
           )}
 
           {/* Operational Utilization Chart & Table (All Authorised Users) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-6 bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5 min-w-0">
-              <h3 className="text-base font-semibold text-[#172B3A] mb-1">Fleet Utilisation by Vehicle</h3>
-              <p className="text-xs text-[#75818A] mb-4">
-                {data.operationalReport.totalLeasesInPeriod} leases · {data.operationalReport.totalIncidentsInPeriod} documented incidents in period
-              </p>
-              {utilizationChart && <ChartCanvas config={utilizationChart} heightClass="h-64" />}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <div className="lg:col-span-6 bg-white border border-[#E2E7E8] rounded-md p-4 min-w-0 flex flex-col justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-[#172B3A] mb-0.5">Fleet Utilisation by Vehicle</h3>
+                <p className="text-xs text-[#75818A] mb-2.5">
+                  {data.operationalReport.totalLeasesInPeriod} leases · {data.operationalReport.totalIncidentsInPeriod} documented incidents in period
+                </p>
+              </div>
+              {utilizationChart && <ChartCanvas config={utilizationChart} heightClass="h-56 sm:h-60" />}
             </div>
 
-            <div className="lg:col-span-6 bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5 min-w-0">
-              <h3 className="text-base font-semibold text-[#172B3A] mb-3">Vehicle Utilisation Breakdown</h3>
+            <div className="lg:col-span-6 bg-white border border-[#E2E7E8] rounded-md p-4 min-w-0">
+              <h3 className="text-sm font-semibold text-[#172B3A] mb-2.5">Vehicle Utilisation Breakdown</h3>
               <div className="md:hidden divide-y divide-[#E2E7E8] text-xs">
                 {data.operationalReport.utilizationByVehicle.map((v) => (
-                  <div key={v.registration_number} className="py-2.5 flex items-center justify-between gap-2">
+                  <div key={v.registration_number} className="py-2 flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-mono-num font-semibold text-[#172B3A]">{v.registration_number}</span>
@@ -251,15 +257,15 @@ export function ReportsPage({ user }: ReportsPageProps) {
                   <tbody className="divide-y divide-[#E2E7E8]">
                     {data.operationalReport.utilizationByVehicle.map((v) => (
                       <tr key={v.registration_number}>
-                        <td className="py-2.5 pr-3">
+                        <td className="py-2 pr-3">
                           <div className="font-mono-num font-semibold text-[#172B3A]">{v.registration_number}</div>
                           <div className="text-[#75818A]">{v.make} {v.model}</div>
                         </td>
-                        <td className="py-2.5 pr-3">
+                        <td className="py-2 pr-3">
                           <StatusBadge status={v.status} />
                         </td>
-                        <td className="py-2.5 pr-3 text-right font-mono-num">{v.lease_count}</td>
-                        <td className="py-2.5 text-right font-mono-num font-semibold">{v.total_leased_days}</td>
+                        <td className="py-2 pr-3 text-right font-mono-num">{v.lease_count}</td>
+                        <td className="py-2 text-right font-mono-num font-semibold">{v.total_leased_days}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -269,11 +275,11 @@ export function ReportsPage({ user }: ReportsPageProps) {
           </div>
 
           {user.role === 'ADMIN' && data.financialReport && (
-            <div className="bg-white border border-[#E2E7E8] rounded-md p-4 sm:p-5">
-              <h3 className="text-base font-semibold text-[#172B3A] mb-3">Period Vehicle Financial Summary</h3>
+            <div className="bg-white border border-[#E2E7E8] rounded-md p-4">
+              <h3 className="text-sm font-semibold text-[#172B3A] mb-2.5">Period Vehicle Financial Summary</h3>
               <div className="md:hidden divide-y divide-[#E2E7E8] text-xs">
                 {data.financialReport.vehiclePerformance.map((vp) => (
-                  <div key={vp.vehicleId} className="py-3 space-y-2">
+                  <div key={vp.vehicleId} className="py-2.5 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
                         <div className="font-mono-num font-bold text-[#172B3A]">{vp.registrationNumber}</div>
@@ -309,25 +315,25 @@ export function ReportsPage({ user }: ReportsPageProps) {
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-[#E2E7E8] text-[#536675]">
-                      <th className="py-2.5 pr-4">Vehicle</th>
-                      <th className="py-2.5 pr-4 text-right">Verified Revenue</th>
-                      <th className="py-2.5 pr-4 text-right">Owner Obligations</th>
-                      <th className="py-2.5 pr-4 text-right">Expenses</th>
-                      <th className="py-2.5 text-right">Net Contribution</th>
+                      <th className="py-2 pr-4">Vehicle</th>
+                      <th className="py-2 pr-4 text-right">Verified Revenue</th>
+                      <th className="py-2 pr-4 text-right">Owner Obligations</th>
+                      <th className="py-2 pr-4 text-right">Expenses</th>
+                      <th className="py-2 text-right">Net Contribution</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E2E7E8]">
                     {data.financialReport.vehiclePerformance.map((vp) => (
                       <tr key={vp.vehicleId}>
-                        <td className="py-2.5 pr-4 font-mono-num font-semibold text-[#172B3A]">
+                        <td className="py-2 pr-4 font-mono-num font-semibold text-[#172B3A]">
                           {vp.registrationNumber}{' '}
                           <span className="font-sans font-normal text-[#75818A]">({vp.vehicleName})</span>
                         </td>
-                        <td className="py-2.5 pr-4 text-right font-mono-num">{formatKSh(vp.verifiedRevenueCents)}</td>
-                        <td className="py-2.5 pr-4 text-right font-mono-num">{formatKSh(vp.ownerObligationsCents)}</td>
-                        <td className="py-2.5 pr-4 text-right font-mono-num">{formatKSh(vp.expensesCents)}</td>
+                        <td className="py-2 pr-4 text-right font-mono-num">{formatKSh(vp.verifiedRevenueCents)}</td>
+                        <td className="py-2 pr-4 text-right font-mono-num">{formatKSh(vp.ownerObligationsCents)}</td>
+                        <td className="py-2 pr-4 text-right font-mono-num">{formatKSh(vp.expensesCents)}</td>
                         <td
-                          className={`py-2.5 text-right font-mono-num font-bold ${
+                          className={`py-2 text-right font-mono-num font-bold ${
                             vp.netContributionCents >= 0 ? 'text-emerald-800' : 'text-red-700'
                           }`}
                         >

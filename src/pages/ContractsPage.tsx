@@ -118,8 +118,8 @@ export function ContractsPage({ user }: ContractsPageProps) {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div className="space-y-3.5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <div>
           <h2 className="text-lg font-display font-bold text-[#172B3A]">Contracts &amp; Document Vault</h2>
           <p className="text-xs sm:text-sm text-[#75818A]">
@@ -136,7 +136,7 @@ export function ContractsPage({ user }: ContractsPageProps) {
             setCClientId(clients[0] ? String(clients[0].id) : '');
             setCreateOpen(true);
           }}
-          className="h-11 px-4 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap self-start sm:self-auto"
+          className="h-10 px-4 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs sm:text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           <span>Upload / Register Contract</span>
@@ -144,11 +144,11 @@ export function ContractsPage({ user }: ContractsPageProps) {
       </div>
 
       {/* Role-aware scope filter */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
         <button
           type="button"
           onClick={() => setScope('CLIENT_LEASE')}
-          className={`h-9 px-3.5 rounded-md text-xs font-medium border whitespace-nowrap ${
+          className={`h-8 px-3 rounded-md text-xs font-medium border whitespace-nowrap ${
             scope === 'CLIENT_LEASE'
               ? 'bg-[#172B3A] text-white border-[#172B3A]'
               : 'bg-white text-[#536675] border-[#E2E7E8]'
@@ -162,7 +162,7 @@ export function ContractsPage({ user }: ContractsPageProps) {
             <button
               type="button"
               onClick={() => setScope('OWNER_AGREEMENT')}
-              className={`h-9 px-3.5 rounded-md text-xs font-medium border whitespace-nowrap inline-flex items-center gap-1.5 ${
+              className={`h-8 px-3 rounded-md text-xs font-medium border whitespace-nowrap inline-flex items-center gap-1.5 ${
                 scope === 'OWNER_AGREEMENT'
                   ? 'bg-[#172B3A] text-white border-[#172B3A]'
                   : 'bg-white text-[#536675] border-[#E2E7E8]'
@@ -174,7 +174,7 @@ export function ContractsPage({ user }: ContractsPageProps) {
             <button
               type="button"
               onClick={() => setScope('ALL')}
-              className={`h-9 px-3.5 rounded-md text-xs font-medium border whitespace-nowrap ${
+              className={`h-8 px-3 rounded-md text-xs font-medium border whitespace-nowrap ${
                 scope === 'ALL'
                   ? 'bg-[#172B3A] text-white border-[#172B3A]'
                   : 'bg-white text-[#536675] border-[#E2E7E8]'
@@ -192,20 +192,20 @@ export function ContractsPage({ user }: ContractsPageProps) {
       </div>
 
       {error && (
-        <div className="p-4 bg-red-50 border border-red-200 rounded-md text-sm text-red-800">{error}</div>
+        <div className="p-3 bg-red-50 border border-red-200 rounded-md text-xs sm:text-sm text-red-800">{error}</div>
       )}
 
       {loading ? (
-        <div className="h-48 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
+        <div className="h-44 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
       ) : contracts.length === 0 ? (
-        <div className="bg-white border border-[#E2E7E8] rounded-md p-8 text-center text-sm text-[#536675]">
+        <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center text-sm text-[#536675]">
           No contracts found in this scope.
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {contracts.map((c) => (
-            <div key={c.id} className="bg-white border border-[#E2E7E8] rounded-md p-4 flex flex-col justify-between gap-3">
-              <div className="space-y-2">
+            <div key={c.id} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 flex flex-col justify-between gap-2.5">
+              <div className="space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="font-mono-num text-xs font-semibold text-[#172B3A]">{c.contract_ref}</div>
@@ -225,11 +225,11 @@ export function ContractsPage({ user }: ContractsPageProps) {
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-[#E2E7E8] flex flex-wrap items-center justify-between gap-2">
+              <div className="pt-2.5 border-t border-[#E2E7E8] flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => setViewingContract(c)}
-                  className="h-9 px-3 border border-[#E2E7E8] hover:border-[#172B3A] rounded text-xs font-semibold text-[#172B3A] inline-flex items-center gap-1.5"
+                  className="h-8 px-3 border border-[#E2E7E8] hover:border-[#172B3A] rounded text-xs font-semibold text-[#172B3A] inline-flex items-center gap-1.5"
                 >
                   <Eye className="w-3.5 h-3.5" />
                   <span>View Terms</span>
@@ -238,7 +238,7 @@ export function ContractsPage({ user }: ContractsPageProps) {
                   <button
                     type="button"
                     onClick={() => handleDownload(c)}
-                    className="h-9 px-3 border border-[#E2E7E8] hover:border-[#172B3A] rounded text-xs font-semibold text-[#172B3A] inline-flex items-center gap-1.5 shrink-0"
+                    className="h-8 px-3 border border-[#E2E7E8] hover:border-[#172B3A] rounded text-xs font-semibold text-[#172B3A] inline-flex items-center gap-1.5 shrink-0"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span className="truncate max-w-[140px]">{c.document_filename}</span>

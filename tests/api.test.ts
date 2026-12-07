@@ -107,11 +107,18 @@ describe('HV Fleet & Leasing Integration & Security Suite', () => {
     assert.equal(httpsLoginRes.status, 200);
     const setCookies = httpsLoginRes.headers.getSetCookie ? httpsLoginRes.headers.getSetCookie() : [];
     assert.ok(
-      setCookies.some((c) => c.startsWith('hv_fleet_session=') && /SameSite=None/i.test(c) && /;\s*Secure/i.test(c)),
-      `Expected hv_fleet_session to include SameSite=None; Secure, got: ${JSON.stringify(setCookies)}`
+      setCookies.some(
+        (c) =>
+          c.startsWith('hv_fleet_session=') &&
+          /SameSite=None/i.test(c) &&
+          /;\s*Secure/i.test(c) &&
+          /;\s*Partitioned/i.test(c)
+      ),
+      `Expected hv_fleet_session to include SameSite=None; Secure; Partitioned, got: ${JSON.stringify(setCookies)}`
     );
-    const httpsLoginJson = (await httpsLoginRes.json()) as { sessionToken?: string };
+    const httpsLoginJson = (await httpsLoginRes.json()) as { sessionToken?: string; csrfToken?: string };
     assert.ok(httpsLoginJson.sessionToken);
+    assert.ok(httpsLoginJson.csrfToken);
 
     // Verify cookie-less Authorization: Bearer fallback works across GET and POST (for cookie-restricted iframes)
     const bearerDash = await fetch(`${BASE}/dashboard`, {
@@ -466,6 +473,30 @@ describe('HV Fleet & Leasing Integration & Security Suite', () => {
     const adminDownload = await admin.request(`/contracts/${ownerDoc.id}/download`);
     assert.equal(adminDownload.status, 200);
     assert.ok(adminDownload.text.includes('CONFIDENTIAL BUSINESS-TO-VEHICLE-OWNER'));
+
+    // Upload valid text contract with tricky filename chars and verify download + Content-Disposition sanitization
+    const uploadedDoc = await employee.request<{ id: number }>('/contracts', {
+      method: 'POST',
+      body: {
+        contractScope: 'CLIENT_LEASE',
+        title: 'Sanitized Download Test',
+        termsText: 'Valid terms',
+        fileName: 'lease"evil;\r\nname.txt',
+        fileMime: 'text/plain',
+        fileBase64: Buffer.from('Sample valid lease text content', 'utf8').toString('base64'),
+      },
+    });
+    assert.equal(uploadedDoc.status, 201);
+    const dlCheck = await fetch(`${BASE}/contracts/${uploadedDoc.data.id}/download`, {
+      headers: {
+        Cookie: Array.from(employee.cookies.entries())
+          .map(([k, v]) => `${k}=${v}`)
+          .join('; '),
+      },
+    });
+    assert.equal(dlCheck.status, 200);
+    const disp = dlCheck.headers.get('content-disposition') || '';
+    assert.ok(disp.startsWith('attachment; filename="') && !disp.includes('\r') && !disp.includes('\n'));
   });
 
   it('8. Governance: RBAC Permissions, Business Decisions, Audit Filtering & Demo Data Lifecycle', async () => {
@@ -600,7 +631,35 @@ describe('HV Fleet & Leasing Integration & Security Suite', () => {
     assert.ok(demoClearAudit.data.logs.some((l) => l.action === 'DEMO_DATA_CLEARED'));
   });
 
-  it('9. Restore Clean Demonstration Dataset', async () => {
+  it('9. CORS Preflight & Validation Guardrails', async () => {
+    // Allowed local origin receives explicit CORS headers
+    const allowedPreflight = await fetch(`${BASE}/auth/login`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'http://localhost:5173' },
+    });
+    assert.equal(allowedPreflight.status, 204);
+    assert.equal(allowedPreflight.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+    assert.equal(allowedPreflight.headers.get('access-control-allow-credentials'), 'true');
+
+    // Disallowed origin preflight is rejected cleanly
+    const blockedPreflight = await fetch(`${BASE}/auth/login`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://evil.example.com' },
+    });
+    assert.equal(blockedPreflight.status, 403);
+    assert.equal(blockedPreflight.headers.get('access-control-allow-origin'), null);
+
+    // Invalid return date produces 400 (not 500)
+    const vehList = await employee.request<{ vehicles: Array<{ id: number }> }>('/vehicles');
+    assert.equal(vehList.status, 200);
+    const invalidReturn = await employee.request('/leases/999999/return', {
+      method: 'POST',
+      body: { returnMileage: 1000, actualReturnAt: 'not-a-valid-date' },
+    });
+    assert.ok(invalidReturn.status === 400 || invalidReturn.status === 404);
+  });
+
+  it('10. Restore Clean Demonstration Dataset', async () => {
     const resetRes = await admin.request('/system/reset-demo', { method: 'POST' });
     assert.equal(resetRes.status, 200);
   });

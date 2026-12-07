@@ -18,7 +18,7 @@ export function VehicleIllustration({
   return (
     <div
       className={`relative bg-[#F7F8F6] border border-[#E2E7E8] rounded-md flex flex-col justify-between overflow-hidden ${
-        compact ? 'p-3 h-28' : 'p-4 h-40'
+        compact ? 'p-2.5 h-24' : 'p-3.5 h-32'
       }`}
     >
       <div className="flex items-center justify-between gap-2 text-xs text-[#536675]">

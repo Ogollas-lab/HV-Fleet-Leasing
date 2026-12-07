@@ -40,9 +40,9 @@ export function Modal({
       }}
     >
       <div
-        className={`w-full ${maxWidthClass} bg-white border border-[#E2E7E8] rounded-t-xl sm:rounded-lg shadow-xl flex flex-col max-h-[92dvh]`}
+        className={`w-full ${maxWidthClass} bg-white border border-[#E2E7E8] rounded-t-xl sm:rounded-lg shadow-xl flex flex-col max-h-[90dvh]`}
       >
-        <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-[#E2E7E8] shrink-0">
+        <div className="flex items-start justify-between gap-3 px-4 py-3 sm:px-5 sm:py-3.5 border-b border-[#E2E7E8] shrink-0">
           <div className="min-w-0">
             <h2 id="modal-heading" className="text-base sm:text-lg font-semibold text-[#172B3A]">
               {title}
@@ -53,12 +53,12 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center rounded-md text-[#536675] hover:bg-[#F7F8F6] hover:text-[#172B3A] transition-colors shrink-0"
+            className="min-w-[40px] min-h-[40px] sm:min-w-[34px] sm:min-h-[34px] flex items-center justify-center rounded-md text-[#536675] hover:bg-[#F7F8F6] hover:text-[#172B3A] transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
-        <div className="p-5 overflow-y-auto">{children}</div>
+        <div className="p-4 sm:p-5 overflow-y-auto">{children}</div>
       </div>
     </div>
   );

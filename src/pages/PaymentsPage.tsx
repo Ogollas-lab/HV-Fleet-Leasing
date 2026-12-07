@@ -126,8 +126,8 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div className="space-y-3.5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <div>
           <h2 className="text-lg font-display font-bold text-[#172B3A]">Rental Payments &amp; Verification</h2>
           <p className="text-xs sm:text-sm text-[#75818A]">
@@ -147,7 +147,7 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
               );
               setRecordOpen(true);
             }}
-            className="h-11 px-4 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap self-start sm:self-auto"
+            className="h-10 px-4 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs sm:text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap self-start sm:self-auto"
           >
             <Plus className="w-4 h-4" />
             <span>Record Payment</span>
@@ -156,7 +156,7 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
       </div>
 
       {/* Verification Status Filters */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
         {[
           { id: 'ALL', label: 'All Payments' },
           { id: 'RECORDED_UNVERIFIED', label: 'Awaiting Verification' },
@@ -168,7 +168,7 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
             key={t.id}
             type="button"
             onClick={() => setStatusFilter(t.id)}
-            className={`h-9 px-3 rounded-md text-xs font-medium whitespace-nowrap shrink-0 border ${
+            className={`h-8 px-3 rounded-md text-xs font-medium whitespace-nowrap shrink-0 border ${
               statusFilter === t.id
                 ? 'bg-[#172B3A] text-white border-[#172B3A]'
                 : 'bg-white text-[#536675] border-[#E2E7E8] hover:text-[#172B3A]'
@@ -180,21 +180,21 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
       </div>
 
       {error && (
-        <div className="p-4 bg-red-50 border border-red-200 rounded-md text-sm text-red-800">{error}</div>
+        <div className="p-3 bg-red-50 border border-red-200 rounded-md text-xs sm:text-sm text-red-800">{error}</div>
       )}
 
       {loading ? (
-        <div className="h-56 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
+        <div className="h-44 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
       ) : filtered.length === 0 ? (
-        <div className="bg-white border border-[#E2E7E8] rounded-md p-8 text-center text-sm text-[#536675]">
+        <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center text-sm text-[#536675]">
           No payment records match the current filter.
         </div>
       ) : (
         <>
           {/* Mobile Cards (< md) */}
-          <div className="md:hidden space-y-3">
+          <div className="md:hidden space-y-2.5">
             {filtered.map((p) => (
-              <div key={p.id} className="bg-white border border-[#E2E7E8] rounded-md p-4 space-y-2.5">
+              <div key={p.id} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="font-mono-num text-xs font-semibold text-[#172B3A]">
@@ -232,14 +232,14 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
                         <button
                           type="button"
                           onClick={() => handleVerify(p.id, 'VERIFIED')}
-                          className="flex-1 h-10 bg-emerald-700 text-white rounded text-xs font-semibold"
+                          className="flex-1 h-9 bg-emerald-700 text-white rounded text-xs font-semibold"
                         >
                           Verify Payment
                         </button>
                         <button
                           type="button"
                           onClick={() => handleVerify(p.id, 'FLAGGED')}
-                          className="h-10 px-3 border border-red-300 text-red-700 rounded text-xs font-semibold"
+                          className="h-9 px-3 border border-red-300 text-red-700 rounded text-xs font-semibold"
                         >
                           Flag
                         </button>
@@ -251,7 +251,7 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
                         setModalError(null);
                         setAdjPayment(p);
                       }}
-                      className="h-10 px-3 border border-[#E2E7E8] rounded text-xs font-medium text-[#172B3A]"
+                      className="h-9 px-3 border border-[#E2E7E8] rounded text-xs font-medium text-[#172B3A]"
                     >
                       Adjust
                     </button>
@@ -266,52 +266,52 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] text-xs font-semibold text-[#536675]">
-                  <th className="py-3 px-4">Payment / External Ref</th>
-                  <th className="py-3 px-4">Client &amp; Lease</th>
-                  <th className="py-3 px-4">Channel &amp; Date</th>
-                  <th className="py-3 px-4 text-right">Amount Paid</th>
-                  <th className="py-3 px-4 text-right">Lease Balance</th>
-                  <th className="py-3 px-4">Verification</th>
-                  {hasPerm(user, 'verify_payments') && <th className="py-3 px-4 text-right">Admin Actions</th>}
+                  <th className="py-2.5 px-3.5">Payment / External Ref</th>
+                  <th className="py-2.5 px-3.5">Client &amp; Lease</th>
+                  <th className="py-2.5 px-3.5">Channel &amp; Date</th>
+                  <th className="py-2.5 px-3.5 text-right">Amount Paid</th>
+                  <th className="py-2.5 px-3.5 text-right">Lease Balance</th>
+                  <th className="py-2.5 px-3.5">Verification</th>
+                  {hasPerm(user, 'verify_payments') && <th className="py-2.5 px-3.5 text-right">Admin Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E7E8] text-sm">
                 {filtered.map((p) => (
                   <tr key={p.id} className="hover:bg-[#F7F8F6]/60">
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-3.5">
                       <div className="font-mono-num text-xs font-semibold text-[#172B3A]">{p.payment_ref}</div>
                       <div className="font-mono-num text-xs text-[#536675]">{p.external_reference}</div>
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-3.5">
                       <div className="text-xs font-medium text-[#202B33]">{p.client_name}</div>
                       <div className="text-xs text-[#75818A] font-mono-num">
                         {p.lease_ref} · {p.registration_number}
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-xs">
+                    <td className="py-2.5 px-3.5 text-xs">
                       <div className="text-[#202B33]">
                         {p.payment_method === 'MPESA_PAYBILL' ? 'M-Pesa PayBill' : 'Bank Transfer'}
                       </div>
                       <div className="font-mono-num text-[#75818A]">{formatDate(p.payment_date)}</div>
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num text-xs font-semibold text-[#172B3A]">
+                    <td className="py-2.5 px-3.5 text-right font-mono-num text-xs font-semibold text-[#172B3A]">
                       {formatKSh(p.amount_paid_cents)}
                     </td>
                     <td
-                      className={`py-3 px-4 text-right font-mono-num text-xs font-semibold ${
+                      className={`py-2.5 px-3.5 text-right font-mono-num text-xs font-semibold ${
                         p.leaseFinancials.outstandingBalanceCents > 0 ? 'text-red-700' : 'text-emerald-800'
                       }`}
                     >
                       {formatKSh(p.leaseFinancials.outstandingBalanceCents)}
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-3.5">
                       <StatusBadge status={p.verification_status} />
                       {p.verified_by_name && (
                         <div className="text-[11px] text-[#75818A] mt-0.5">By {p.verified_by_name}</div>
                       )}
                     </td>
                     {hasPerm(user, 'verify_payments') && (
-                      <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+                      <td className="py-2.5 px-3.5 text-right whitespace-nowrap space-x-1.5">
                         {p.verification_status === 'RECORDED_UNVERIFIED' && (
                           <>
                             <button
