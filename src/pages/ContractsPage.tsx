@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Download, Eye, Lock, Plus, Printer, Upload } from 'lucide-react';
 import { apiRequest, downloadProtectedDocument } from '../api/client';
 import type { AuthUser, ClientRecord, VehicleRecord } from '../types';
-import { formatDate } from '../utils/format';
+import { formatDate, hasSensitiveAccess } from '../utils/format';
 import { StatusBadge } from '../components/StatusBadge';
 import { Modal } from '../components/Modal';
 
@@ -45,7 +45,7 @@ export function ContractsPage({ user }: ContractsPageProps) {
   const loadContracts = async () => {
     setLoading(true);
     try {
-      const qs = user.role === 'ADMIN' && scope !== 'ALL' ? `?scope=${scope}` : '';
+      const qs = hasSensitiveAccess(user) && scope !== 'ALL' ? `?scope=${scope}` : '';
       const [ctRes, vRes, cRes] = await Promise.all([
         apiRequest<{ contracts: ContractItem[] }>(`/contracts${qs}`),
         apiRequest<{ vehicles: VehicleRecord[] }>('/vehicles'),
@@ -64,7 +64,7 @@ export function ContractsPage({ user }: ContractsPageProps) {
 
   useEffect(() => {
     loadContracts();
-  }, [scope]);
+  }, [scope, user.role, user.supportSession?.id]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -123,7 +123,7 @@ export function ContractsPage({ user }: ContractsPageProps) {
         <div>
           <h2 className="text-lg font-display font-bold text-[#172B3A]">Contracts &amp; Document Vault</h2>
           <p className="text-xs sm:text-sm text-[#75818A]">
-            Client-facing rental agreements are accessible to operational staff. Business-to-Vehicle-Owner agreements are strictly restricted to Harold &amp; Victor.
+            Client-facing rental agreements are accessible to operational staff. Business-to-Vehicle-Owner agreements are strictly restricted to Authorised Administrators.
           </p>
         </div>
 
@@ -136,19 +136,19 @@ export function ContractsPage({ user }: ContractsPageProps) {
             setCClientId(clients[0] ? String(clients[0].id) : '');
             setCreateOpen(true);
           }}
-          className="h-10 px-4 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs sm:text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap self-start sm:self-auto"
+          className="min-h-[42px] sm:h-10 px-4 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap w-full sm:w-auto"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-4 h-4 shrink-0" />
           <span>Upload / Register Contract</span>
         </button>
       </div>
 
       {/* Role-aware scope filter */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+      <div className="-mx-3 px-3 sm:mx-0 sm:px-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         <button
           type="button"
           onClick={() => setScope('CLIENT_LEASE')}
-          className={`h-8 px-3 rounded-md text-xs font-medium border whitespace-nowrap ${
+          className={`min-h-[38px] sm:h-8 px-3 rounded-md text-xs font-medium border whitespace-nowrap shrink-0 ${
             scope === 'CLIENT_LEASE'
               ? 'bg-[#172B3A] text-white border-[#172B3A]'
               : 'bg-white text-[#536675] border-[#E2E7E8]'
@@ -157,24 +157,24 @@ export function ContractsPage({ user }: ContractsPageProps) {
           Business-to-Client Agreements
         </button>
 
-        {user.role === 'ADMIN' ? (
+        {hasSensitiveAccess(user) ? (
           <>
             <button
               type="button"
               onClick={() => setScope('OWNER_AGREEMENT')}
-              className={`h-8 px-3 rounded-md text-xs font-medium border whitespace-nowrap inline-flex items-center gap-1.5 ${
+              className={`min-h-[38px] sm:h-8 px-3 rounded-md text-xs font-medium border whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
                 scope === 'OWNER_AGREEMENT'
                   ? 'bg-[#172B3A] text-white border-[#172B3A]'
                   : 'bg-white text-[#536675] border-[#E2E7E8]'
               }`}
             >
-              <Lock className="w-3.5 h-3.5 text-[#B87948]" />
+              <Lock className="w-3.5 h-3.5 text-[#B87948] shrink-0" />
               <span>Confidential Owner Agreements</span>
             </button>
             <button
               type="button"
               onClick={() => setScope('ALL')}
-              className={`h-8 px-3 rounded-md text-xs font-medium border whitespace-nowrap ${
+              className={`min-h-[38px] sm:h-8 px-3 rounded-md text-xs font-medium border whitespace-nowrap shrink-0 ${
                 scope === 'ALL'
                   ? 'bg-[#172B3A] text-white border-[#172B3A]'
                   : 'bg-white text-[#536675] border-[#E2E7E8]'
@@ -184,8 +184,8 @@ export function ContractsPage({ user }: ContractsPageProps) {
             </button>
           </>
         ) : (
-          <div className="text-xs text-[#75818A] inline-flex items-center gap-1.5 px-2">
-            <Lock className="w-3.5 h-3.5" />
+          <div className="text-xs text-[#75818A] inline-flex items-center gap-1.5 px-2 whitespace-nowrap shrink-0">
+            <Lock className="w-3.5 h-3.5 shrink-0" />
             <span>Owner agreements hidden (Admin only)</span>
           </div>
         )}
@@ -198,26 +198,42 @@ export function ContractsPage({ user }: ContractsPageProps) {
       {loading ? (
         <div className="h-44 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
       ) : contracts.length === 0 ? (
-        <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center text-sm text-[#536675]">
-          No contracts found in this scope.
+        <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center space-y-2.5">
+          <p className="text-sm text-[#536675]">No contracts registered in this scope yet.</p>
+          <button
+            type="button"
+            onClick={() => {
+              setModalError(null);
+              setCScope(scope === 'OWNER_AGREEMENT' && hasSensitiveAccess(user) ? 'OWNER_AGREEMENT' : 'CLIENT_LEASE');
+              setCVehicleId(vehicles[0] ? String(vehicles[0].id) : '');
+              setCClientId(clients[0] ? String(clients[0].id) : '');
+              setCreateOpen(true);
+            }}
+            className="h-9 px-3.5 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs font-medium inline-flex items-center gap-1.5"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Upload / Register Contract</span>
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {contracts.map((c) => (
             <div key={c.id} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 flex flex-col justify-between gap-2.5">
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 min-w-0">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-mono-num text-xs font-semibold text-[#172B3A]">{c.contract_ref}</div>
-                    <h3 className="text-sm font-semibold text-[#172B3A] mt-0.5">{c.title}</h3>
+                  <div className="min-w-0">
+                    <div className="font-mono-num text-xs font-semibold text-[#172B3A] break-all">{c.contract_ref}</div>
+                    <h3 className="text-sm font-semibold text-[#172B3A] mt-0.5 break-words">{c.title}</h3>
                   </div>
-                  <StatusBadge
-                    status={c.contract_scope === 'OWNER_AGREEMENT' ? 'FLAGGED' : 'AVAILABLE'}
-                    label={c.contract_scope === 'OWNER_AGREEMENT' ? 'Confidential Owner' : 'Client Lease'}
-                  />
+                  <div className="shrink-0">
+                    <StatusBadge
+                      status={c.contract_scope === 'OWNER_AGREEMENT' ? 'FLAGGED' : 'AVAILABLE'}
+                      label={c.contract_scope === 'OWNER_AGREEMENT' ? 'Confidential Owner' : 'Client Lease'}
+                    />
+                  </div>
                 </div>
-                <p className="text-xs text-[#536675] leading-relaxed">{c.terms_text}</p>
-                <div className="text-xs text-[#75818A] font-mono-num">
+                <p className="text-xs text-[#536675] leading-relaxed break-words">{c.terms_text}</p>
+                <div className="text-xs text-[#75818A] font-mono-num break-words">
                   {c.registration_number ? `Vehicle: ${c.registration_number} · ` : ''}
                   {c.client_name ? `Client: ${c.client_name} · ` : ''}
                   {c.owner_name ? `Owner: ${c.owner_name} · ` : ''}
@@ -229,19 +245,19 @@ export function ContractsPage({ user }: ContractsPageProps) {
                 <button
                   type="button"
                   onClick={() => setViewingContract(c)}
-                  className="h-8 px-3 border border-[#E2E7E8] hover:border-[#172B3A] rounded text-xs font-semibold text-[#172B3A] inline-flex items-center gap-1.5"
+                  className="min-h-[40px] sm:h-8 px-3 border border-[#E2E7E8] hover:border-[#172B3A] rounded text-xs font-semibold text-[#172B3A] inline-flex items-center gap-1.5"
                 >
-                  <Eye className="w-3.5 h-3.5" />
+                  <Eye className="w-3.5 h-3.5 shrink-0" />
                   <span>View Terms</span>
                 </button>
                 {c.document_filename ? (
                   <button
                     type="button"
                     onClick={() => handleDownload(c)}
-                    className="h-8 px-3 border border-[#E2E7E8] hover:border-[#172B3A] rounded text-xs font-semibold text-[#172B3A] inline-flex items-center gap-1.5 shrink-0"
+                    className="min-h-[40px] sm:h-8 px-3 border border-[#E2E7E8] hover:border-[#172B3A] rounded text-xs font-semibold text-[#172B3A] inline-flex items-center gap-1.5 max-w-full min-w-0"
                   >
-                    <Download className="w-3.5 h-3.5" />
-                    <span className="truncate max-w-[140px]">{c.document_filename}</span>
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate max-w-[160px]">{c.document_filename}</span>
                   </button>
                 ) : (
                   <span className="text-xs text-[#75818A]">Digital terms record</span>
@@ -271,10 +287,10 @@ export function ContractsPage({ user }: ContractsPageProps) {
                 id="ct-scope"
                 value={cScope}
                 onChange={(e) => setCScope(e.target.value as 'CLIENT_LEASE' | 'OWNER_AGREEMENT')}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 <option value="CLIENT_LEASE">Business-to-Client Lease Agreement</option>
-                {user.role === 'ADMIN' && (
+                {hasSensitiveAccess(user) && (
                   <option value="OWNER_AGREEMENT">Confidential Owner Agreement (Admin Only)</option>
                 )}
               </select>
@@ -287,7 +303,7 @@ export function ContractsPage({ user }: ContractsPageProps) {
                 id="ct-veh"
                 value={cVehicleId}
                 onChange={(e) => setCVehicleId(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 <option value="">None</option>
                 {vehicles.map((v) => (
@@ -306,7 +322,7 @@ export function ContractsPage({ user }: ContractsPageProps) {
                   id="ct-cli"
                   value={cClientId}
                   onChange={(e) => setCClientId(e.target.value)}
-                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
                 >
                   <option value="">Select client</option>
                   {clients.map((cl) => (
@@ -326,7 +342,7 @@ export function ContractsPage({ user }: ContractsPageProps) {
                 required
                 value={cTitle}
                 onChange={(e) => setCTitle(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
             <div className="sm:col-span-2">
@@ -339,7 +355,7 @@ export function ContractsPage({ user }: ContractsPageProps) {
                 required
                 value={cTerms}
                 onChange={(e) => setCTerms(e.target.value)}
-                className="w-full p-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full p-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
             <div className="sm:col-span-2">
@@ -349,10 +365,10 @@ export function ContractsPage({ user }: ContractsPageProps) {
               <div className="flex items-center gap-3">
                 <label
                   htmlFor="ct-file"
-                  className="h-11 px-4 border border-[#E2E7E8] bg-[#F7F8F6] hover:bg-white rounded-md text-xs font-semibold text-[#172B3A] inline-flex items-center gap-2 cursor-pointer"
+                  className="min-h-[44px] w-full sm:w-auto px-4 border border-[#E2E7E8] bg-[#F7F8F6] hover:bg-white rounded-md text-xs font-semibold text-[#172B3A] inline-flex items-center justify-center gap-2 cursor-pointer max-w-full min-w-0"
                 >
-                  <Upload className="w-4 h-4" />
-                  <span>{cFile ? cFile.name : 'Choose File'}</span>
+                  <Upload className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{cFile ? cFile.name : 'Choose File'}</span>
                 </label>
                 <input
                   id="ct-file"
@@ -419,25 +435,39 @@ export function ContractsPage({ user }: ContractsPageProps) {
               )}
             </div>
 
-            <div className="border border-[#E2E7E8] rounded p-4 bg-white">
+            <div className="border border-[#E2E7E8] rounded p-3.5 sm:p-4 bg-white">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 mb-2.5 border-b border-[#E2E7E8]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <img
+                    src="/assets/aistudio/company_log_725027e0.jpeg"
+                    alt="Dragonkite Kenya Ltd"
+                    className="h-7 w-auto object-contain rounded shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#111214]">Dragonkite Kenya Ltd</div>
+                    <div className="text-[10px] text-[#6C707A] break-words">Car Hire &amp; Chauffeur Services · Your Journey. Our Priority.</div>
+                  </div>
+                </div>
+                <span className="text-[11px] font-mono-num text-[#6C707A] shrink-0 break-all">{viewingContract.contract_ref}</span>
+              </div>
               <div className="text-xs font-semibold text-[#536675] mb-2">Contract Clauses &amp; Terms</div>
-              <p className="text-sm text-[#202B33] whitespace-pre-wrap leading-relaxed">{viewingContract.terms_text}</p>
+              <p className="text-sm text-[#202B33] whitespace-pre-wrap break-words leading-relaxed">{viewingContract.terms_text}</p>
             </div>
 
             <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setViewingContract(null)}
-                className="h-10 px-4 border border-[#E2E7E8] rounded-md text-sm font-medium text-[#536675]"
+                className="h-11 sm:h-10 px-4 border border-[#E2E7E8] rounded-md text-sm font-medium text-[#536675]"
               >
                 Close
               </button>
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="h-10 px-4 bg-[#172B3A] text-white rounded-md text-sm font-medium inline-flex items-center justify-center gap-2"
+                className="h-11 sm:h-10 px-4 bg-[#172B3A] text-white rounded-md text-sm font-medium inline-flex items-center justify-center gap-2"
               >
-                <Printer className="w-4 h-4" />
+                <Printer className="w-4 h-4 shrink-0" />
                 <span>Print Agreement</span>
               </button>
             </div>

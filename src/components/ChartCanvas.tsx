@@ -49,6 +49,7 @@ export function ChartCanvas({ config, heightClass = 'h-64 sm:h-72' }: ChartCanva
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        resizeDelay: 80,
         ...config.options,
       },
     });
@@ -61,8 +62,8 @@ export function ChartCanvas({ config, heightClass = 'h-64 sm:h-72' }: ChartCanva
   }, [config]);
 
   return (
-    <div className={`relative w-full ${heightClass}`}>
-      <canvas ref={canvasRef} />
+    <div className={`relative w-full min-w-0 max-w-full overflow-hidden ${heightClass}`}>
+      <canvas ref={canvasRef} className="max-w-full" />
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Plus, ArrowLeft, ShieldCheck } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import type { AuthUser, VehicleCategory, VehicleRecord, VehicleStatus } from '../types';
-import { formatDate, formatDateTime, formatKSh, formatNumber, hasPerm } from '../utils/format';
+import { formatDate, formatDateTime, formatKSh, formatNumber, hasPerm, hasSensitiveAccess } from '../utils/format';
 import { StatusBadge } from '../components/StatusBadge';
 import { VehicleIllustration } from '../components/VehicleIllustration';
 import { Modal } from '../components/Modal';
@@ -208,20 +208,20 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
           <div className="space-y-4">
             {/* Hero Summary */}
             <div className="bg-white border border-[#E2E7E8] rounded-md p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-              <div className="lg:col-span-4">
+              <div className="lg:col-span-4 min-w-0">
                 <VehicleIllustration
                   category={detail.vehicle.category}
                   registrationNumber={detail.vehicle.registration_number}
                   color={detail.vehicle.color}
                 />
               </div>
-              <div className="lg:col-span-8 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-lg sm:text-xl font-display font-bold text-[#172B3A]">
+              <div className="lg:col-span-8 min-w-0 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h2 className="text-lg sm:text-xl font-display font-bold text-[#172B3A] break-words">
                       {detail.vehicle.year} {detail.vehicle.make} {detail.vehicle.model}
                     </h2>
-                    <div className="text-xs text-[#75818A] font-mono-num mt-0.5">
+                    <div className="text-xs text-[#75818A] font-mono-num mt-0.5 break-all">
                       VIN/Chassis: {detail.vehicle.vin_or_chassis}
                     </div>
                   </div>
@@ -229,50 +229,50 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2.5 border-t border-[#E2E7E8]">
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-xs text-[#75818A]">Current Mileage</div>
                     <div className="text-sm font-semibold font-mono-num text-[#172B3A]">
                       {formatNumber(detail.vehicle.current_mileage)} km
                     </div>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-xs text-[#75818A]">Insurance Expiry</div>
                     <div className="text-sm font-semibold font-mono-num text-[#172B3A]">
                       {formatDate(detail.vehicle.insurance_expiry_date)}
                     </div>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-xs text-[#75818A]">Next Service</div>
                     <div className="text-sm font-semibold font-mono-num text-[#172B3A]">
                       {formatNumber(detail.vehicle.next_service_mileage)} km
                     </div>
                   </div>
-                  <div>
-                    <div className="text-xs text-[#75818A]">Indicative Rate (Demo)</div>
+                  <div className="min-w-0">
+                    <div className="text-xs text-[#75818A]">Standard Daily Rate</div>
                     <div className="text-sm font-semibold font-mono-num text-[#172B3A]">
                       {formatKSh(detail.vehicle.daily_rate_cents)}/day
                     </div>
                   </div>
                 </div>
 
-                <div className="text-xs text-[#536675] bg-[#F7F8F6] border border-[#E2E7E8] rounded px-3 py-2">
+                <div className="text-xs text-[#536675] bg-[#F7F8F6] border border-[#E2E7E8] rounded px-3 py-2 break-words">
                   <span className="font-semibold text-[#172B3A]">Condition &amp; Insurance: </span>
                   {detail.vehicle.condition_summary} · Insured by {detail.vehicle.insurance_provider} ({detail.vehicle.insurance_policy_number}).
                 </div>
               </div>
             </div>
 
-            {/* Admin-Only Confidential Financial & Ownership Section */}
-            {user.role === 'ADMIN' && detail.profitability && (
+            {/* Confidential Financial & Ownership Section */}
+            {hasSensitiveAccess(user) && detail.profitability && (
               <div className="bg-white border border-[#E2E7E8] rounded-md p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-[#B87948]" />
-                    <h3 className="text-sm sm:text-base font-semibold text-[#172B3A]">
-                      Confidential Ownership &amp; Vehicle Profitability (Admin Only)
+                    <ShieldCheck className="w-4 h-4 text-[#D97706]" />
+                    <h3 className="text-sm sm:text-base font-semibold text-[#111214]">
+                      Confidential Ownership &amp; Vehicle Profitability
                     </h3>
                   </div>
-                  <span className="text-xs text-[#75818A]">Hidden from Employees &amp; Developers</span>
+                  <span className="text-xs text-[#75818A]">Restricted to Administrators &amp; Audited Support Sessions</span>
                 </div>
 
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -462,7 +462,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 id="v-status"
                 value={nextStatus}
                 onChange={(e) => setNextStatus(e.target.value as VehicleStatus)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 <option value="AVAILABLE">Available</option>
                 <option value="RESERVED">Reserved</option>
@@ -483,7 +483,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 required
                 value={nextMileage}
                 onChange={(e) => setNextMileage(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div>
@@ -495,7 +495,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 rows={3}
                 value={nextCondition}
                 onChange={(e) => setNextCondition(e.target.value)}
-                className="w-full p-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full p-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
             <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
@@ -545,13 +545,13 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
       </div>
 
       {/* Scrollable Status Filter Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+      <div className="flex items-center gap-1.5 -mx-3 px-3 sm:mx-0 sm:px-0 overflow-x-auto no-scrollbar pb-0.5">
         {STATUS_TABS.map((tab) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => setStatusFilter(tab.id)}
-            className={`h-8 px-3 rounded-md text-xs font-medium whitespace-nowrap shrink-0 border transition-colors ${
+            className={`min-h-[38px] sm:h-8 px-3 rounded-md text-xs font-medium whitespace-nowrap shrink-0 border transition-colors ${
               statusFilter === tab.id
                 ? 'bg-[#172B3A] text-white border-[#172B3A]'
                 : 'bg-white text-[#536675] border-[#E2E7E8] hover:text-[#172B3A]'
@@ -573,17 +573,34 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
           ))}
         </div>
       ) : vehicles.length === 0 ? (
-        <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center">
-          <p className="text-sm text-[#536675]">No vehicles match the selected filter criteria.</p>
+        <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center space-y-2.5">
+          <p className="text-sm text-[#536675]">
+            {statusFilter === 'ALL' && !globalSearch.trim()
+              ? 'No vehicles registered in the fleet yet.'
+              : 'No vehicles match the selected filter criteria.'}
+          </p>
+          {statusFilter === 'ALL' && !globalSearch.trim() && hasPerm(user, 'manage_vehicles') && (
+            <button
+              type="button"
+              onClick={() => {
+                setActionError(null);
+                setCreateOpen(true);
+              }}
+              className="h-9 px-3.5 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs font-medium inline-flex items-center gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Register First Vehicle</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
           {vehicles.map((v) => (
             <div
               key={v.id}
-              className="bg-white border border-[#E2E7E8] rounded-md p-3.5 flex flex-col justify-between gap-3 hover:border-[#B87948]/60 transition-colors"
+              className="bg-white border border-[#E2E7E8] rounded-md p-3.5 min-w-0 flex flex-col justify-between gap-3 hover:border-[#B87948]/60 transition-colors"
             >
-              <div className="space-y-2.5">
+              <div className="space-y-2.5 min-w-0">
                 <VehicleIllustration
                   category={v.category}
                   registrationNumber={v.registration_number}
@@ -595,7 +612,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                     <h3 className="text-sm sm:text-base font-semibold text-[#172B3A] truncate">
                       {v.year} {v.make} {v.model}
                     </h3>
-                    <div className="text-xs text-[#75818A] font-mono-num mt-0.5">
+                    <div className="text-xs text-[#75818A] font-mono-num mt-0.5 break-words">
                       {formatNumber(v.current_mileage)} km · Ins Exp {formatDate(v.insurance_expiry_date)}
                     </div>
                   </div>
@@ -603,13 +620,13 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 </div>
 
                 {v.active_expected_return_at && (
-                  <div className="text-xs bg-[#F7F8F6] border border-[#E2E7E8] rounded px-2.5 py-1.5 text-[#202B33]">
+                  <div className="text-xs bg-[#F7F8F6] border border-[#E2E7E8] rounded px-2.5 py-1.5 text-[#202B33] break-words">
                     Expected Return ({v.active_lease_ref}):{' '}
                     <span className="font-mono-num font-semibold">{formatDateTime(v.active_expected_return_at)}</span>
                   </div>
                 )}
                 {v.next_booking_at && (
-                  <div className="text-xs bg-[#F7F8F6] border border-[#E2E7E8] rounded px-2.5 py-1.5 text-[#536675]">
+                  <div className="text-xs bg-[#F7F8F6] border border-[#E2E7E8] rounded px-2.5 py-1.5 text-[#536675] break-words">
                     Next Confirmed Booking:{' '}
                     <span className="font-mono-num font-semibold text-[#172B3A]">
                       {formatDateTime(v.next_booking_at)}
@@ -617,8 +634,8 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                   </div>
                 )}
 
-                {user.role === 'ADMIN' && v.profitability && (
-                  <div className="pt-2 border-t border-[#E2E7E8] flex items-center justify-between text-xs">
+                {hasSensitiveAccess(user) && v.profitability && (
+                  <div className="pt-2 border-t border-[#E2E7E8] flex flex-wrap items-center justify-between gap-1 text-xs">
                     <span className="text-[#75818A]">
                       {v.ownership?.ownership_type ? v.ownership.ownership_type.replace(/_/g, ' ') : 'Fleet Asset'}
                     </span>
@@ -636,7 +653,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
               <button
                 type="button"
                 onClick={() => openVehicleDetail(v.id)}
-                className="w-full h-9 px-3 border border-[#E2E7E8] hover:border-[#172B3A] bg-[#F7F8F6] hover:bg-white text-[#172B3A] rounded-md text-xs font-semibold transition-colors"
+                className="w-full min-h-[40px] sm:h-9 px-3 border border-[#E2E7E8] hover:border-[#172B3A] bg-[#F7F8F6] hover:bg-white text-[#172B3A] rounded-md text-xs font-semibold transition-colors"
               >
                 Open Vehicle Dossier
               </button>
@@ -667,7 +684,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 value={formReg}
                 onChange={(e) => setFormReg(e.target.value)}
                 placeholder="e.g. KDP 123A"
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div>
@@ -680,7 +697,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 value={formVin}
                 onChange={(e) => setFormVin(e.target.value)}
                 placeholder="e.g. JTEBR3FJ00K..."
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div>
@@ -693,7 +710,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 value={formMake}
                 onChange={(e) => setFormMake(e.target.value)}
                 placeholder="e.g. Toyota"
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
             <div>
@@ -706,7 +723,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 value={formModel}
                 onChange={(e) => setFormModel(e.target.value)}
                 placeholder="e.g. Harrier"
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
             <div>
@@ -719,7 +736,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 required
                 value={formYear}
                 onChange={(e) => setFormYear(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div>
@@ -730,7 +747,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 id="rv-cat"
                 value={formCategory}
                 onChange={(e) => setFormCategory(e.target.value as VehicleCategory)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 <option value="SUV">SUV</option>
                 <option value="Sedan">Sedan</option>
@@ -747,7 +764,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 value={formColor}
                 onChange={(e) => setFormColor(e.target.value)}
                 placeholder="e.g. Pearl White"
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
             <div>
@@ -760,7 +777,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 required
                 value={formMileage}
                 onChange={(e) => setFormMileage(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div>
@@ -773,7 +790,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 value={formInsProvider}
                 onChange={(e) => setFormInsProvider(e.target.value)}
                 placeholder="e.g. Jubilee Insurance"
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
             <div>
@@ -785,7 +802,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 required
                 value={formInsPolicy}
                 onChange={(e) => setFormInsPolicy(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div>
@@ -798,7 +815,7 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 required
                 value={formInsExpiry}
                 onChange={(e) => setFormInsExpiry(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div>
@@ -811,19 +828,19 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 required
                 value={formNextService}
                 onChange={(e) => setFormNextService(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div className="sm:col-span-2">
               <label htmlFor="rv-rate" className="block text-sm font-medium text-[#202B33] mb-1">
-                Indicative Daily Rate (KSh) — Configurable Pending Owner Confirmation
+                Standard Daily Rate (KSh)
               </label>
               <input
                 id="rv-rate"
                 type="number"
                 value={formRate}
                 onChange={(e) => setFormRate(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
           </div>

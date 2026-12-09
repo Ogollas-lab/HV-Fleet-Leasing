@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ChartConfiguration } from 'chart.js';
 import { apiRequest } from '../api/client';
 import type { AuthUser } from '../types';
-import { formatKSh } from '../utils/format';
+import { formatKSh, hasSensitiveAccess } from '../utils/format';
 import { ChartCanvas } from '../components/ChartCanvas';
 import { StatusBadge } from '../components/StatusBadge';
 
@@ -52,7 +52,7 @@ export function ReportsPage({ user }: ReportsPageProps) {
     apiRequest<ReportsPayload>(`/reports?period=${period}`)
       .then(setData)
       .finally(() => setLoading(false));
-  }, [period]);
+  }, [period, user.role, user.supportSession?.id]);
 
   const utilizationChart = useMemo<ChartConfiguration | null>(() => {
     if (!data) return null;
@@ -65,13 +65,13 @@ export function ReportsPage({ user }: ReportsPageProps) {
           {
             label: 'Total Leased Days',
             data: rows.map((r) => r.total_leased_days),
-            backgroundColor: '#172B3A',
+            backgroundColor: '#111214',
             borderRadius: 3,
           },
           {
             label: 'Lease Count',
             data: rows.map((r) => r.lease_count),
-            backgroundColor: '#B87948',
+            backgroundColor: '#D97706',
             borderRadius: 3,
           },
         ],
@@ -93,7 +93,7 @@ export function ReportsPage({ user }: ReportsPageProps) {
           {
             label: 'Verified Revenue (KSh)',
             data: rows.map((r) => Math.round(r.verifiedRevenueCents / 100)),
-            backgroundColor: '#172B3A',
+            backgroundColor: '#111214',
             borderRadius: 3,
           },
           {
@@ -105,7 +105,7 @@ export function ReportsPage({ user }: ReportsPageProps) {
           {
             label: 'Net Contribution (KSh)',
             data: rows.map((r) => Math.round(r.netContributionCents / 100)),
-            backgroundColor: '#B87948',
+            backgroundColor: '#D97706',
             borderRadius: 3,
           },
         ],
@@ -131,7 +131,7 @@ export function ReportsPage({ user }: ReportsPageProps) {
         datasets: [
           {
             data: cats.map((c) => Math.round(c.total_cents / 100)),
-            backgroundColor: ['#172B3A', '#B87948', '#536675', '#B45309', '#15803D', '#94A3B8'],
+            backgroundColor: ['#111214', '#D97706', '#536675', '#B45309', '#15803D', '#94A3B8'],
             borderColor: '#FFFFFF',
             borderWidth: 1,
           },
@@ -149,14 +149,14 @@ export function ReportsPage({ user }: ReportsPageProps) {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <div>
           <h2 className="text-lg font-display font-bold text-[#172B3A]">
-            {user.role === 'ADMIN' ? 'Financial & Operational Analytics' : 'Operational Fleet Reports'}
+            {hasSensitiveAccess(user) ? 'Financial & Operational Analytics' : 'Operational Fleet Reports'}
           </h2>
           <p className="text-xs sm:text-sm text-[#75818A]">
             Derived directly from verified database records across selected reporting periods.
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto">
+        <div className="-mx-3 px-3 sm:mx-0 sm:px-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           {[
             { id: 'ALL', label: 'All Time' },
             { id: 'MONTHLY', label: 'Last 30 Days' },
@@ -167,7 +167,7 @@ export function ReportsPage({ user }: ReportsPageProps) {
               key={p.id}
               type="button"
               onClick={() => setPeriod(p.id as typeof period)}
-              className={`h-8 px-2.5 rounded-md text-xs font-medium border whitespace-nowrap ${
+              className={`min-h-[38px] sm:h-8 px-2.5 rounded-md text-xs font-medium border whitespace-nowrap shrink-0 ${
                 period === p.id
                   ? 'bg-[#172B3A] text-white border-[#172B3A]'
                   : 'bg-white text-[#536675] border-[#E2E7E8]'
@@ -183,10 +183,10 @@ export function ReportsPage({ user }: ReportsPageProps) {
         <div className="h-52 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
       ) : (
         <>
-          {/* Admin Financial Charts */}
-          {user.role === 'ADMIN' && data.financialReport && (
+          {/* Confidential Financial Charts */}
+          {hasSensitiveAccess(user) && data.financialReport && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-              <div className="lg:col-span-8 bg-white border border-[#E2E7E8] rounded-md p-4 min-w-0 flex flex-col justify-between">
+              <div className="lg:col-span-8 bg-white border border-[#E2E7E8] rounded-md p-3.5 sm:p-4 min-w-0 overflow-hidden flex flex-col justify-between">
                 <div>
                   <h3 className="text-sm font-semibold text-[#172B3A] mb-0.5">
                     Vehicle Revenue vs Costs &amp; Profitability Comparison
@@ -195,15 +195,21 @@ export function ReportsPage({ user }: ReportsPageProps) {
                     Distinguishes rental revenue from actual business contribution per vehicle.
                   </p>
                 </div>
-                {financialChart && <ChartCanvas config={financialChart} heightClass="h-56 sm:h-60" />}
+                {financialChart && data.financialReport.vehiclePerformance.length > 0 ? (
+                  <ChartCanvas config={financialChart} heightClass="h-52 sm:h-60" />
+                ) : (
+                  <p className="text-sm text-[#75818A] py-8 text-center">
+                    No vehicle financial performance data available for this period.
+                  </p>
+                )}
               </div>
-              <div className="lg:col-span-4 bg-white border border-[#E2E7E8] rounded-md p-4 min-w-0 flex flex-col justify-between">
+              <div className="lg:col-span-4 bg-white border border-[#E2E7E8] rounded-md p-3.5 sm:p-4 min-w-0 overflow-hidden flex flex-col justify-between">
                 <div>
                   <h3 className="text-sm font-semibold text-[#172B3A] mb-0.5">Expenses by Category</h3>
                   <p className="text-xs text-[#75818A] mb-2.5">Active non-reversed expenditure breakdown</p>
                 </div>
                 {expenseCatChart ? (
-                  <ChartCanvas config={expenseCatChart} heightClass="h-52 sm:h-56" />
+                  <ChartCanvas config={expenseCatChart} heightClass="h-48 sm:h-56" />
                 ) : (
                   <p className="text-sm text-[#75818A] py-8 text-center">No expenses recorded in this period.</p>
                 )}
@@ -213,18 +219,30 @@ export function ReportsPage({ user }: ReportsPageProps) {
 
           {/* Operational Utilization Chart & Table (All Authorised Users) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-            <div className="lg:col-span-6 bg-white border border-[#E2E7E8] rounded-md p-4 min-w-0 flex flex-col justify-between">
+            <div className="lg:col-span-6 bg-white border border-[#E2E7E8] rounded-md p-3.5 sm:p-4 min-w-0 overflow-hidden flex flex-col justify-between">
               <div>
                 <h3 className="text-sm font-semibold text-[#172B3A] mb-0.5">Fleet Utilisation by Vehicle</h3>
                 <p className="text-xs text-[#75818A] mb-2.5">
                   {data.operationalReport.totalLeasesInPeriod} leases · {data.operationalReport.totalIncidentsInPeriod} documented incidents in period
                 </p>
               </div>
-              {utilizationChart && <ChartCanvas config={utilizationChart} heightClass="h-56 sm:h-60" />}
+              {utilizationChart && data.operationalReport.utilizationByVehicle.length > 0 ? (
+                <ChartCanvas config={utilizationChart} heightClass="h-52 sm:h-60" />
+              ) : (
+                <p className="text-sm text-[#75818A] py-8 text-center">
+                  No vehicle utilisation records in this period.
+                </p>
+              )}
             </div>
 
             <div className="lg:col-span-6 bg-white border border-[#E2E7E8] rounded-md p-4 min-w-0">
               <h3 className="text-sm font-semibold text-[#172B3A] mb-2.5">Vehicle Utilisation Breakdown</h3>
+              {data.operationalReport.utilizationByVehicle.length === 0 ? (
+                <p className="text-sm text-[#75818A] py-6 text-center">
+                  Register vehicles and activate leases to track fleet utilisation.
+                </p>
+              ) : (
+              <>
               <div className="md:hidden divide-y divide-[#E2E7E8] text-xs">
                 {data.operationalReport.utilizationByVehicle.map((v) => (
                   <div key={v.registration_number} className="py-2 flex items-center justify-between gap-2">
@@ -245,7 +263,7 @@ export function ReportsPage({ user }: ReportsPageProps) {
                 ))}
               </div>
               <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
+                <table className="w-full min-w-[500px] text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-[#E2E7E8] text-[#536675]">
                       <th className="py-2 pr-3">Vehicle</th>
@@ -271,12 +289,20 @@ export function ReportsPage({ user }: ReportsPageProps) {
                   </tbody>
                 </table>
               </div>
+              </>
+              )}
             </div>
           </div>
 
-          {user.role === 'ADMIN' && data.financialReport && (
+          {hasSensitiveAccess(user) && data.financialReport && (
             <div className="bg-white border border-[#E2E7E8] rounded-md p-4">
               <h3 className="text-sm font-semibold text-[#172B3A] mb-2.5">Period Vehicle Financial Summary</h3>
+              {data.financialReport.vehiclePerformance.length === 0 ? (
+                <p className="text-sm text-[#75818A] py-4 text-center">
+                  No vehicle financial records available for this reporting period.
+                </p>
+              ) : (
+              <>
               <div className="md:hidden divide-y divide-[#E2E7E8] text-xs">
                 {data.financialReport.vehiclePerformance.map((vp) => (
                   <div key={vp.vehicleId} className="py-2.5 space-y-1.5">
@@ -293,18 +319,18 @@ export function ReportsPage({ user }: ReportsPageProps) {
                         {formatKSh(vp.netContributionCents)}
                       </span>
                     </div>
-                    <div className="grid grid-cols-3 gap-2 font-mono-num">
-                      <div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 font-mono-num">
+                      <div className="min-w-0">
                         <div className="text-[#75818A] font-sans">Revenue</div>
-                        <div>{formatKSh(vp.verifiedRevenueCents)}</div>
+                        <div className="break-words">{formatKSh(vp.verifiedRevenueCents)}</div>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <div className="text-[#75818A] font-sans">Owner Due</div>
-                        <div>{formatKSh(vp.ownerObligationsCents)}</div>
+                        <div className="break-words">{formatKSh(vp.ownerObligationsCents)}</div>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <div className="text-[#75818A] font-sans">Expenses</div>
-                        <div>{formatKSh(vp.expensesCents)}</div>
+                        <div className="break-words">{formatKSh(vp.expensesCents)}</div>
                       </div>
                     </div>
                   </div>
@@ -312,7 +338,7 @@ export function ReportsPage({ user }: ReportsPageProps) {
               </div>
 
               <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
+                <table className="w-full min-w-[640px] text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-[#E2E7E8] text-[#536675]">
                       <th className="py-2 pr-4">Vehicle</th>
@@ -344,6 +370,8 @@ export function ReportsPage({ user }: ReportsPageProps) {
                   </tbody>
                 </table>
               </div>
+              </>
+              )}
             </div>
           )}
         </>

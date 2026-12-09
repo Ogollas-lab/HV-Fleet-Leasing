@@ -3,7 +3,7 @@ import type { ChartConfiguration } from 'chart.js';
 import { AlertTriangle, ArrowUpRight, CalendarClock, ShieldAlert } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import type { AuthUser, VehicleProfitability } from '../types';
-import { formatDate, formatDateTime, formatKSh, formatNumber } from '../utils/format';
+import { formatDate, formatDateTime, formatKSh, formatNumber, hasSensitiveAccess } from '../utils/format';
 import { StatusBadge } from '../components/StatusBadge';
 import { ChartCanvas } from '../components/ChartCanvas';
 import type { NavTab } from '../components/Layout';
@@ -140,7 +140,7 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
           {
             label: 'Verified Revenue (KSh)',
             data: rows.map((r) => Math.round(r.verifiedRevenueCents / 100)),
-            backgroundColor: '#172B3A',
+            backgroundColor: '#111214',
             borderRadius: 3,
           },
           {
@@ -152,7 +152,7 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
           {
             label: 'Net Contribution (KSh)',
             data: rows.map((r) => Math.round(r.netContributionCents / 100)),
-            backgroundColor: '#B87948',
+            backgroundColor: '#D97706',
             borderRadius: 3,
           },
         ],
@@ -226,41 +226,54 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
   }
 
   const fs = data.fleetSummary;
+  const canSeeFinances = hasSensitiveAccess(user);
+  const canNavigateOperations = user.role !== 'PLATFORM_DEVELOPER' || Boolean(user.supportSession);
 
   return (
     <div className="space-y-3">
       {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-white border border-[#E2E7E8] rounded-md px-3.5 py-2.5">
-        <div>
-          <div className="text-xs text-[#75818A]">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-white border border-[#E3E1DC] rounded-md px-3.5 py-2.5">
+        <div className="min-w-0">
+          <div className="text-xs text-[#6C707A] break-words">
             {user.role === 'ADMIN'
-              ? 'Executive Financial & Operations View · Illustrative Demonstration Data Active'
+              ? 'Executive Financial & Operations View · Dragonkite Kenya Ltd'
               : user.role === 'EMPLOYEE'
               ? 'Operational Desk View · Confidential Financial & Owner Records Restricted'
-              : 'Technical Administration View · System Health & Governance'}
+              : user.supportSession
+              ? 'Platform Developer View · Audited Support Session Active'
+              : 'Platform Developer Diagnostics View · Confidential Data Locked Until Support Session'}
           </div>
-          <h2 className="text-base sm:text-lg font-display font-bold text-[#172B3A]">
+          <h2 className="text-base sm:text-lg font-display font-bold text-[#111214] break-words">
             Welcome, {user.fullName}
           </h2>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {user.role !== 'DEVELOPER' && (
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {canNavigateOperations && (
             <button
               type="button"
               onClick={() => onNavigate('bookings-leases')}
-              className="h-8 px-3 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="min-h-[38px] sm:h-8 px-3 bg-[#D97706] hover:bg-[#B45309] text-white rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <span>Bookings &amp; Leases</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
           )}
-          {user.role === 'ADMIN' && (
+          {canSeeFinances && (
             <button
               type="button"
               onClick={() => onNavigate('finance')}
-              className="h-8 px-3 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs font-medium whitespace-nowrap"
+              className="min-h-[38px] sm:h-8 px-3 border border-[#E3E1DC] bg-white hover:bg-[#F4F3F0] text-[#111214] rounded-md text-xs font-medium whitespace-nowrap"
             >
               Profitability Ledger
+            </button>
+          )}
+          {user.role === 'PLATFORM_DEVELOPER' && (
+            <button
+              type="button"
+              onClick={() => onNavigate('platform-control')}
+              className="min-h-[38px] sm:h-8 px-3 bg-[#111214] hover:bg-[#23262B] text-white rounded-md text-xs font-medium whitespace-nowrap"
+            >
+              Platform Control
             </button>
           )}
         </div>
@@ -280,7 +293,7 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
               </p>
             </div>
           </div>
-          {user.role !== 'DEVELOPER' && (
+          {canNavigateOperations && (
             <button
               type="button"
               onClick={() => onNavigate('bookings-leases')}
@@ -293,22 +306,22 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
       )}
 
       {/* Role-Specific Primary Metrics */}
-      {user.role === 'ADMIN' && data.financialSummary ? (
+      {canSeeFinances && data.financialSummary ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-3 min-w-0">
             <div className="text-xs font-medium text-[#75818A]">Verified Rental Revenue</div>
-            <div className="text-lg sm:text-xl font-display font-bold text-[#172B3A] font-mono-num mt-0.5">
+            <div className="text-lg sm:text-xl font-display font-bold text-[#172B3A] font-mono-num mt-0.5 break-words">
               {formatKSh(data.financialSummary.verifiedRevenueCents)}
             </div>
-            <div className="text-xs text-[#536675] mt-0.5 font-mono-num">
+            <div className="text-xs text-[#536675] mt-0.5 font-mono-num break-words">
               Unverified recorded: {formatKSh(data.financialSummary.unverifiedPaymentsCents)}
             </div>
           </div>
 
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-3 min-w-0">
             <div className="text-xs font-medium text-[#75818A]">Net Vehicle Contribution</div>
             <div
-              className={`text-lg sm:text-xl font-display font-bold font-mono-num mt-0.5 ${
+              className={`text-lg sm:text-xl font-display font-bold font-mono-num mt-0.5 break-words ${
                 data.financialSummary.totalNetContributionCents >= 0 ? 'text-emerald-800' : 'text-red-700'
               }`}
             >
@@ -319,55 +332,55 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
             </div>
           </div>
 
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-3 min-w-0">
             <div className="text-xs font-medium text-[#75818A]">Outstanding Client Balances</div>
-            <div className="text-lg sm:text-xl font-display font-bold text-amber-800 font-mono-num mt-0.5">
+            <div className="text-lg sm:text-xl font-display font-bold text-amber-800 font-mono-num mt-0.5 break-words">
               {formatKSh(data.financialSummary.outstandingClientBalancesCents)}
             </div>
-            <div className="text-xs text-[#536675] mt-0.5 font-mono-num">
+            <div className="text-xs text-[#536675] mt-0.5 font-mono-num break-words">
               Owner balance due: {formatKSh(data.financialSummary.ownerBalanceDueCents)}
             </div>
           </div>
 
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-3 min-w-0">
             <div className="text-xs font-medium text-[#75818A]">Financing &amp; Operating Costs</div>
-            <div className="text-lg sm:text-xl font-display font-bold text-[#172B3A] font-mono-num mt-0.5">
+            <div className="text-lg sm:text-xl font-display font-bold text-[#172B3A] font-mono-num mt-0.5 break-words">
               {formatKSh(data.financialSummary.totalExpensesCents)}
             </div>
-            <div className="text-xs text-[#536675] mt-0.5 font-mono-num">
+            <div className="text-xs text-[#536675] mt-0.5 font-mono-num break-words">
               Loan balance: {formatKSh(data.financialSummary.outstandingFinancingCents)}
             </div>
           </div>
         </div>
-      ) : user.role === 'DEVELOPER' && data.technicalSummary ? (
+      ) : user.role === 'PLATFORM_DEVELOPER' && data.technicalSummary ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
-            <div className="text-xs font-medium text-[#75818A]">Database Layer</div>
-            <div className="text-base font-semibold text-[#172B3A] mt-0.5">
+          <div className="bg-white border border-[#E3E1DC] rounded-md p-3">
+            <div className="text-xs font-medium text-[#6C707A]">Database Layer</div>
+            <div className="text-base font-semibold text-[#111214] mt-0.5">
               {data.technicalSummary.databaseEngine}
             </div>
             <div className="text-xs text-emerald-800 mt-0.5">Transactions &amp; FK constraints active</div>
           </div>
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
-            <div className="text-xs font-medium text-[#75818A]">Audit Log Entries</div>
-            <div className="text-lg sm:text-xl font-display font-bold text-[#172B3A] font-mono-num mt-0.5">
+          <div className="bg-white border border-[#E3E1DC] rounded-md p-3">
+            <div className="text-xs font-medium text-[#6C707A]">Audit Log Entries</div>
+            <div className="text-lg sm:text-xl font-display font-bold text-[#111214] font-mono-num mt-0.5">
               {formatNumber(data.technicalSummary.auditLogCount)}
             </div>
-            <div className="text-xs text-[#536675] mt-0.5">Append-only accountability trail</div>
+            <div className="text-xs text-[#52555E] mt-0.5">Append-only accountability trail</div>
           </div>
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
-            <div className="text-xs font-medium text-[#75818A]">Unresolved Decisions</div>
-            <div className="text-lg sm:text-xl font-display font-bold text-[#B87948] font-mono-num mt-0.5">
+          <div className="bg-white border border-[#E3E1DC] rounded-md p-3">
+            <div className="text-xs font-medium text-[#6C707A]">Unresolved Decisions</div>
+            <div className="text-lg sm:text-xl font-display font-bold text-[#D97706] font-mono-num mt-0.5">
               {data.technicalSummary.unresolvedDecisionsCount}
             </div>
-            <div className="text-xs text-[#536675] mt-0.5">Pending Harold &amp; Victor sign-off</div>
+            <div className="text-xs text-[#52555E] mt-0.5">Pending administrative sign-off</div>
           </div>
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
-            <div className="text-xs font-medium text-[#75818A]">Fleet Records</div>
-            <div className="text-lg sm:text-xl font-display font-bold text-[#172B3A] font-mono-num mt-0.5">
+          <div className="bg-white border border-[#E3E1DC] rounded-md p-3">
+            <div className="text-xs font-medium text-[#6C707A]">Fleet Records</div>
+            <div className="text-lg sm:text-xl font-display font-bold text-[#111214] font-mono-num mt-0.5">
               {fs.TOTAL}
             </div>
-            <div className="text-xs text-[#536675] mt-0.5">Confidential finances hidden for DevOps</div>
+            <div className="text-xs text-[#52555E] mt-0.5">Start an audited support session to view finances</div>
           </div>
         </div>
       ) : null}
@@ -392,22 +405,37 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
       </div>
 
       {/* Charts Section */}
-      <div className={`grid grid-cols-1 lg:grid-cols-12 gap-3 ${user.role === 'ADMIN' && profitabilityChartConfig ? 'items-stretch' : 'items-start'}`}>
-        {user.role === 'ADMIN' && profitabilityChartConfig ? (
+      <div className={`grid grid-cols-1 lg:grid-cols-12 gap-3 ${canSeeFinances && profitabilityChartConfig ? 'items-stretch' : 'items-start'}`}>
+        {canSeeFinances && profitabilityChartConfig ? (
           <div className="lg:col-span-8 bg-white border border-[#E2E7E8] rounded-md p-3.5 min-w-0 flex flex-col justify-between">
             <div className="mb-2">
               <h3 className="text-sm font-semibold text-[#172B3A]">
                 Vehicle Revenue vs Costs &amp; Net Contribution
               </h3>
               <p className="text-xs text-[#75818A]">
-                Distinguishes gross verified rental revenue from net business contribution (includes KSh 20k / 12k / 5k / 3k proposal example on KDM 412T).
+                Distinguishes gross verified rental revenue from net business contribution per vehicle.
               </p>
             </div>
-            <ChartCanvas config={profitabilityChartConfig} heightClass="h-48 sm:h-52" />
+            {data.vehicleProfitability && data.vehicleProfitability.length > 0 ? (
+              <ChartCanvas config={profitabilityChartConfig} heightClass="h-48 sm:h-52" />
+            ) : (
+              <div className="py-10 text-center space-y-2">
+                <p className="text-xs sm:text-sm text-[#75818A]">
+                  No vehicle revenue or expense activity recorded yet. Register vehicles and verified payments to populate this chart.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('vehicles')}
+                  className="h-8 px-3 border border-[#E2E7E8] hover:border-[#B87948] rounded text-xs font-medium text-[#172B3A]"
+                >
+                  Open Vehicle Register
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="lg:col-span-8 bg-white border border-[#E2E7E8] rounded-md p-3.5 min-w-0">
-            <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <h3 className="text-sm font-semibold text-[#172B3A]">Active &amp; Expected Vehicle Returns</h3>
               <span className="text-xs text-[#75818A]">
                 {data.clientCounts.returning_clients} returning · {data.clientCounts.new_clients} new clients
@@ -424,12 +452,12 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
                         <span className="font-mono-num text-sm font-semibold text-[#172B3A]">
                           {r.registration_number}
                         </span>
-                        <span className="text-sm text-[#202B33] truncate">
+                        <span className="text-sm text-[#202B33] break-words">
                           {r.make} {r.model}
                         </span>
                         <StatusBadge status={r.status} />
                       </div>
-                      <div className="text-xs text-[#75818A] mt-0.5">
+                      <div className="text-xs text-[#75818A] mt-0.5 break-words">
                         {r.lease_ref} · Client: {r.client_name} ({r.client_phone})
                       </div>
                     </div>
@@ -448,7 +476,22 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
             <h3 className="text-sm font-semibold text-[#172B3A]">Fleet Status Distribution</h3>
             <p className="text-xs text-[#75818A]">Current operational readiness across {fs.TOTAL} vehicles</p>
           </div>
-          {fleetStatusChartConfig && <ChartCanvas config={fleetStatusChartConfig} heightClass="h-48 sm:h-52" />}
+          {fs.TOTAL > 0 && fleetStatusChartConfig ? (
+            <ChartCanvas config={fleetStatusChartConfig} heightClass="h-48 sm:h-52" />
+          ) : (
+            <div className="py-10 text-center space-y-2">
+              <p className="text-xs sm:text-sm text-[#75818A]">No vehicles registered in the fleet yet.</p>
+              {canNavigateOperations && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('vehicles')}
+                  className="h-8 px-3 border border-[#E2E7E8] hover:border-[#D97706] rounded text-xs font-medium text-[#111214]"
+                >
+                  Register First Vehicle
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -461,11 +504,11 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
                 <CalendarClock className="w-4 h-4 text-[#B87948]" />
                 <span>Upcoming Bookings &amp; Enquiries</span>
               </h3>
-              {user.role !== 'DEVELOPER' && (
+              {canNavigateOperations && (
                 <button
                   type="button"
                   onClick={() => onNavigate('bookings-leases')}
-                  className="text-xs font-medium text-[#B87948] hover:underline whitespace-nowrap shrink-0"
+                  className="text-xs font-medium text-[#D97706] hover:underline whitespace-nowrap shrink-0"
                 >
                   Manage All
                 </button>
@@ -483,7 +526,7 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
                         <span className="text-xs font-medium text-[#202B33]">{b.registration_number}</span>
                         <StatusBadge status={b.status} />
                       </div>
-                      <div className="text-xs text-[#75818A] mt-0.5">
+                      <div className="text-xs text-[#75818A] mt-0.5 break-words">
                         {b.client_name} · {b.is_returning ? 'Returning client' : 'New client'}
                       </div>
                     </div>
@@ -496,7 +539,7 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
             )}
           </div>
 
-          {user.role === 'ADMIN' && data.upcomingReturns.length > 0 && (
+          {canSeeFinances && data.upcomingReturns.length > 0 && (
             <div className="pt-2 border-t border-[#E2E7E8]">
               <div className="text-xs font-semibold text-[#536675] mb-1">Active &amp; Expected Vehicle Returns</div>
               <div className="divide-y divide-[#E2E7E8]">
@@ -505,13 +548,13 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
                     key={r.id}
                     className="py-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 break-words">
                       <span className="font-mono-num font-semibold text-[#172B3A] mr-2">
                         {r.registration_number}
                       </span>
                       <span className="text-[#202B33]">{r.client_name}</span>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <span className="font-mono-num text-[#75818A]">
                         Due {formatDateTime(r.expected_return_at)}
                       </span>
@@ -525,16 +568,16 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
         </div>
 
         <div className="bg-white border border-[#E2E7E8] rounded-md p-3.5 min-w-0">
-          <div className="flex items-center justify-between gap-2 mb-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
             <h3 className="text-sm font-semibold text-[#172B3A] flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 text-[#B87948]" />
+              <ShieldAlert className="w-4 h-4 text-[#B87948] shrink-0" />
               <span>Maintenance &amp; Insurance Reminders</span>
             </h3>
-            {user.role !== 'DEVELOPER' && (
+            {canNavigateOperations && (
               <button
                 type="button"
                 onClick={() => onNavigate('maintenance')}
-                className="text-xs font-medium text-[#B87948] hover:underline whitespace-nowrap shrink-0"
+                className="text-xs font-medium text-[#D97706] hover:underline whitespace-nowrap shrink-0"
               >
                 View Schedule
               </button>
@@ -543,47 +586,55 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
           <div className="space-y-2.5">
             <div>
               <div className="text-xs font-semibold text-[#536675] mb-1">Scheduled Service &amp; Repairs</div>
-              <div className="divide-y divide-[#E2E7E8]">
-                {data.upcomingMaintenance.slice(0, 4).map((m) => (
-                  <div
-                    key={m.id}
-                    className="py-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <span className="font-mono-num font-semibold text-[#172B3A] mr-2">
-                        {m.registration_number}
-                      </span>
-                      <span className="text-[#202B33] break-words">{m.title}</span>
+              {data.upcomingMaintenance.length === 0 ? (
+                <p className="text-xs text-[#75818A] py-1.5">No scheduled service or repair records.</p>
+              ) : (
+                <div className="divide-y divide-[#E2E7E8]">
+                  {data.upcomingMaintenance.slice(0, 4).map((m) => (
+                    <div
+                      key={m.id}
+                      className="py-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <span className="font-mono-num font-semibold text-[#172B3A] mr-2">
+                          {m.registration_number}
+                        </span>
+                        <span className="text-[#202B33] break-words">{m.title}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <span className="font-mono-num text-[#75818A]">{formatDate(m.scheduled_date)}</span>
+                        <StatusBadge status={m.status} />
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-mono-num text-[#75818A]">{formatDate(m.scheduled_date)}</span>
-                      <StatusBadge status={m.status} />
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="pt-2 border-t border-[#E2E7E8]">
               <div className="text-xs font-semibold text-[#536675] mb-1">Nearest Insurance Expiries</div>
-              <div className="divide-y divide-[#E2E7E8]">
-                {data.insuranceReminders.slice(0, 3).map((ins) => (
-                  <div
-                    key={ins.id}
-                    className="py-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <span className="font-mono-num font-semibold text-[#172B3A] mr-2">
-                        {ins.registration_number}
+              {data.insuranceReminders.length === 0 ? (
+                <p className="text-xs text-[#75818A] py-1.5">No vehicle insurance expiry records tracked yet.</p>
+              ) : (
+                <div className="divide-y divide-[#E2E7E8]">
+                  {data.insuranceReminders.slice(0, 3).map((ins) => (
+                    <div
+                      key={ins.id}
+                      className="py-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 text-xs"
+                    >
+                      <div className="min-w-0 break-words">
+                        <span className="font-mono-num font-semibold text-[#172B3A] mr-2">
+                          {ins.registration_number}
+                        </span>
+                        <span className="text-[#536675]">{ins.insurance_provider}</span>
+                      </div>
+                      <span className="font-mono-num text-amber-800 font-medium shrink-0">
+                        Exp {formatDate(ins.insurance_expiry_date)}
                       </span>
-                      <span className="text-[#536675]">{ins.insurance_provider}</span>
                     </div>
-                    <span className="font-mono-num text-amber-800 font-medium shrink-0">
-                      Exp {formatDate(ins.insurance_expiry_date)}
-                    </span>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>

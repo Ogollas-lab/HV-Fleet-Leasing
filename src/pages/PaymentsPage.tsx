@@ -147,16 +147,16 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
               );
               setRecordOpen(true);
             }}
-            className="h-10 px-4 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs sm:text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap self-start sm:self-auto"
+            className="min-h-[42px] sm:h-10 px-4 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap w-full sm:w-auto"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4 shrink-0" />
             <span>Record Payment</span>
           </button>
         )}
       </div>
 
       {/* Verification Status Filters */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+      <div className="-mx-3 px-3 sm:mx-0 sm:px-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         {[
           { id: 'ALL', label: 'All Payments' },
           { id: 'RECORDED_UNVERIFIED', label: 'Awaiting Verification' },
@@ -168,7 +168,7 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
             key={t.id}
             type="button"
             onClick={() => setStatusFilter(t.id)}
-            className={`h-8 px-3 rounded-md text-xs font-medium whitespace-nowrap shrink-0 border ${
+            className={`min-h-[38px] sm:h-8 px-3 rounded-md text-xs font-medium whitespace-nowrap shrink-0 border ${
               statusFilter === t.id
                 ? 'bg-[#172B3A] text-white border-[#172B3A]'
                 : 'bg-white text-[#536675] border-[#E2E7E8] hover:text-[#172B3A]'
@@ -187,7 +187,9 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
         <div className="h-44 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
       ) : filtered.length === 0 ? (
         <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center text-sm text-[#536675]">
-          No payment records match the current filter.
+          {statusFilter === 'ALL' && !searchLower && payments.length === 0
+            ? 'No rental payments recorded yet.'
+            : 'No payment records match the current filter.'}
         </div>
       ) : (
         <>
@@ -196,27 +198,29 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
             {filtered.map((p) => (
               <div key={p.id} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-2">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-mono-num text-xs font-semibold text-[#172B3A]">
+                  <div className="min-w-0">
+                    <div className="font-mono-num text-xs font-semibold text-[#172B3A] break-all">
                       {p.payment_ref} · {p.external_reference}
                     </div>
-                    <div className="text-sm font-semibold text-[#172B3A]">{p.client_name}</div>
-                    <div className="text-xs text-[#75818A]">
+                    <div className="text-sm font-semibold text-[#172B3A] break-words">{p.client_name}</div>
+                    <div className="text-xs text-[#75818A] break-words">
                       {p.lease_ref} · {p.registration_number}
                     </div>
                   </div>
-                  <StatusBadge status={p.verification_status} />
+                  <div className="shrink-0">
+                    <StatusBadge status={p.verification_status} />
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-[#E2E7E8]">
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-[#75818A]">Paid ({p.payment_method === 'MPESA_PAYBILL' ? 'M-Pesa' : 'Bank'})</span>
-                    <div className="font-mono-num font-bold text-[#172B3A]">{formatKSh(p.amount_paid_cents)}</div>
+                    <div className="font-mono-num font-bold text-[#172B3A] break-words">{formatKSh(p.amount_paid_cents)}</div>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-[#75818A]">Lease Balance</span>
                     <div
-                      className={`font-mono-num font-semibold ${
+                      className={`font-mono-num font-semibold break-words ${
                         p.leaseFinancials.outstandingBalanceCents > 0 ? 'text-red-700' : 'text-emerald-800'
                       }`}
                     >
@@ -232,14 +236,14 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
                         <button
                           type="button"
                           onClick={() => handleVerify(p.id, 'VERIFIED')}
-                          className="flex-1 h-9 bg-emerald-700 text-white rounded text-xs font-semibold"
+                          className="flex-1 min-w-[130px] min-h-[42px] px-3 bg-emerald-700 text-white rounded text-xs font-semibold"
                         >
                           Verify Payment
                         </button>
                         <button
                           type="button"
                           onClick={() => handleVerify(p.id, 'FLAGGED')}
-                          className="h-9 px-3 border border-red-300 text-red-700 rounded text-xs font-semibold"
+                          className="min-h-[42px] px-3.5 border border-red-300 text-red-700 rounded text-xs font-semibold"
                         >
                           Flag
                         </button>
@@ -251,7 +255,7 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
                         setModalError(null);
                         setAdjPayment(p);
                       }}
-                      className="h-9 px-3 border border-[#E2E7E8] rounded text-xs font-medium text-[#172B3A]"
+                      className="min-h-[42px] px-3.5 border border-[#E2E7E8] rounded text-xs font-medium text-[#172B3A]"
                     >
                       Adjust
                     </button>
@@ -263,7 +267,7 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
 
           {/* Desktop/Tablet Table (>= md) */}
           <div className="hidden md:block bg-white border border-[#E2E7E8] rounded-md overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[760px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] text-xs font-semibold text-[#536675]">
                   <th className="py-2.5 px-3.5">Payment / External Ref</th>
@@ -374,7 +378,7 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
               id="pay-lease"
               value={leaseId}
               onChange={(e) => setLeaseId(e.target.value)}
-              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
             >
               {leases.map((l) => (
                 <option key={l.id} value={l.id}>
@@ -396,7 +400,7 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
                 required
                 value={amountKsh}
                 onChange={(e) => setAmountKsh(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div>
@@ -407,7 +411,7 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
                 id="pay-method"
                 value={method}
                 onChange={(e) => setMethod(e.target.value as 'MPESA_PAYBILL' | 'BANK_TRANSFER')}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 <option value="MPESA_PAYBILL">M-Pesa PayBill</option>
                 <option value="BANK_TRANSFER">Bank Transfer</option>
@@ -423,7 +427,7 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
                 value={extRef}
                 onChange={(e) => setExtRef(e.target.value)}
                 placeholder="e.g. UJK921XYZ"
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num uppercase"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num uppercase"
               />
             </div>
             <div>
@@ -436,7 +440,7 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
                 required
                 value={payDate}
                 onChange={(e) => setPayDate(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div className="sm:col-span-2">
@@ -448,11 +452,16 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
                 value={payNotes}
                 onChange={(e) => setPayNotes(e.target.value)}
                 placeholder="Partial payment or settlement remarks..."
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
           </div>
 
+          {leases.length === 0 && (
+            <div className="p-3 rounded bg-amber-50 border border-amber-200 text-xs text-amber-900">
+              Activate a lease under Bookings &amp; Leases before recording a client payment.
+            </div>
+          )}
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
             <button
               type="button"
@@ -463,7 +472,8 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
             </button>
             <button
               type="submit"
-              className="h-11 px-5 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-sm font-medium"
+              disabled={leases.length === 0}
+              className="h-11 px-5 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-sm font-medium disabled:opacity-50"
             >
               Submit Recording
             </button>
@@ -491,7 +501,7 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
               id="adj-type"
               value={adjType}
               onChange={(e) => setAdjType(e.target.value as 'CORRECTION' | 'REVERSAL' | 'DAMAGE_CHARGE')}
-              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
             >
               <option value="CORRECTION">Amount Correction</option>
               <option value="REVERSAL">Full Payment Reversal</option>
@@ -508,7 +518,7 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
               required
               value={adjDeltaKsh}
               onChange={(e) => setAdjDeltaKsh(e.target.value)}
-              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
             />
           </div>
           <div>
@@ -521,7 +531,7 @@ export function PaymentsPage({ user, globalSearch }: PaymentsPageProps) {
               required
               value={adjReason}
               onChange={(e) => setAdjReason(e.target.value)}
-              className="w-full p-3 border border-[#E2E7E8] rounded-md text-sm"
+              className="w-full p-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
             />
           </div>
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">

@@ -1,11 +1,22 @@
+import type { OrgAccessPublicInfo } from '../types';
+
 export class ApiError extends Error {
   status: number;
   code?: string;
+  mfaRequired?: boolean;
+  orgAccess?: OrgAccessPublicInfo;
 
-  constructor(message: string, status: number, code?: string) {
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    extra?: { mfaRequired?: boolean; orgAccess?: OrgAccessPublicInfo }
+  ) {
     super(message);
     this.status = status;
     this.code = code;
+    this.mfaRequired = extra?.mfaRequired;
+    this.orgAccess = extra?.orgAccess;
   }
 }
 
@@ -44,10 +55,16 @@ export function setCsrfToken(token: string | null): void {
 }
 
 type UnauthorizedHandler = () => void;
+type OrgSuspendedHandler = (orgAccess: OrgAccessPublicInfo) => void;
 let onUnauthorized: UnauthorizedHandler | null = null;
+let onOrgSuspended: OrgSuspendedHandler | null = null;
 
 export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
   onUnauthorized = handler;
+}
+
+export function setOrgSuspendedHandler(handler: OrgSuspendedHandler | null): void {
+  onOrgSuspended = handler;
 }
 
 export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -88,27 +105,46 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
     );
   }
 
+  const contentType = res.headers.get('content-type') || '';
+  const data = (contentType.includes('application/json') ? await res.json().catch(() => ({})) : {}) as {
+    error?: string;
+    code?: string;
+    mfaRequired?: boolean;
+    orgAccess?: OrgAccessPublicInfo;
+    csrfToken?: string;
+  };
+
+  const isAuthBootstrapOrLogin =
+    path === '/auth/login' ||
+    path === '/auth/setup-admin' ||
+    path === '/auth/bootstrap-status' ||
+    path === '/organisation/submit-payment-notice' ||
+    path === '/platform/bootstrap-developer';
+
   if (res.status === 401) {
     if (path === '/auth/me') {
       setSessionToken(null);
-    } else if (path !== '/auth/login') {
+    } else if (!isAuthBootstrapOrLogin) {
       setSessionToken(null);
       if (onUnauthorized) onUnauthorized();
     }
   }
 
-  const contentType = res.headers.get('content-type') || '';
-  const data = contentType.includes('application/json') ? await res.json().catch(() => ({})) : {};
+  if (res.status === 403 && data?.code === 'ORGANISATION_SUSPENDED' && data.orgAccess && !isAuthBootstrapOrLogin) {
+    setSessionToken(null);
+    if (onOrgSuspended) onOrgSuspended(data.orgAccess);
+  }
 
-  if (res.ok && data && typeof data === 'object' && typeof (data as { csrfToken?: unknown }).csrfToken === 'string') {
-    memoryCsrfToken = (data as { csrfToken: string }).csrfToken;
+  if (res.ok && data && typeof data === 'object' && typeof data.csrfToken === 'string') {
+    memoryCsrfToken = data.csrfToken;
   }
 
   if (!res.ok) {
     throw new ApiError(
-      (data as { error?: string }).error || `Request failed (${res.status})`,
+      data.error || `Request failed (${res.status})`,
       res.status,
-      (data as { code?: string }).code
+      data.code,
+      { mfaRequired: data.mfaRequired, orgAccess: data.orgAccess }
     );
   }
 

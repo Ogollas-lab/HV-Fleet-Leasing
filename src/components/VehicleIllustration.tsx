@@ -17,22 +17,22 @@ export function VehicleIllustration({
 
   return (
     <div
-      className={`relative bg-[#F7F8F6] border border-[#E2E7E8] rounded-md flex flex-col justify-between overflow-hidden ${
-        compact ? 'p-2.5 h-24' : 'p-3.5 h-32'
+      className={`relative w-full min-w-0 bg-[#F7F8F6] border border-[#E2E7E8] rounded-md flex flex-col justify-between overflow-hidden ${
+        compact ? 'p-2.5 h-24' : 'p-3 sm:p-3.5 h-28 sm:h-32'
       }`}
     >
-      <div className="flex items-center justify-between gap-2 text-xs text-[#536675]">
-        <span className="font-mono-num font-semibold text-[#172B3A] tracking-wide bg-white border border-[#E2E7E8] px-2 py-0.5 rounded">
+      <div className="flex items-center justify-between gap-2 text-xs text-[#536675] min-w-0">
+        <span className="font-mono-num font-semibold text-[#172B3A] tracking-wide bg-white border border-[#E2E7E8] px-2 py-0.5 rounded shrink-0">
           {registrationNumber}
         </span>
-        <span className="truncate text-[#75818A]">{category} · {color}</span>
+        <span className="truncate min-w-0 text-[#75818A]">{category} · {color}</span>
       </div>
 
-      <div className="flex items-center justify-center my-auto">
+      <div className="flex items-center justify-center my-auto min-w-0">
         {isSuv ? (
           <svg
             viewBox="0 0 240 84"
-            className={compact ? 'w-36 h-14' : 'w-52 h-20'}
+            className={compact ? 'w-32 sm:w-36 h-14 max-w-full' : 'w-44 sm:w-52 h-16 sm:h-20 max-w-full'}
             fill="none"
             aria-hidden="true"
           >
@@ -54,7 +54,7 @@ export function VehicleIllustration({
         ) : (
           <svg
             viewBox="0 0 240 84"
-            className={compact ? 'w-36 h-14' : 'w-52 h-20'}
+            className={compact ? 'w-32 sm:w-36 h-14 max-w-full' : 'w-44 sm:w-52 h-16 sm:h-20 max-w-full'}
             fill="none"
             aria-hidden="true"
           >

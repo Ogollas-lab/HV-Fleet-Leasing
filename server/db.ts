@@ -6,7 +6,7 @@ import {
   type AppDatabase,
   type DbClient,
 } from './db-adapter.ts';
-import { hashPassword } from './security.ts';
+import { hashPassword, validateStrongPassword } from './security.ts';
 import { UNRESOLVED_DECISIONS } from './services.ts';
 
 let dbInstance: AppDatabase | null = null;
@@ -52,13 +52,19 @@ const SQLITE_SCHEMA_SQL = `
     username TEXT NOT NULL UNIQUE,
     full_name TEXT NOT NULL,
     email TEXT NOT NULL UNIQUE,
-    role TEXT NOT NULL CHECK(role IN ('ADMIN', 'EMPLOYEE', 'DEVELOPER')),
+    role TEXT NOT NULL CHECK(role IN ('ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER')),
     password_hash TEXT NOT NULL,
     permissions_override_json TEXT,
     is_active INTEGER NOT NULL DEFAULT 1,
+    must_change_password INTEGER NOT NULL DEFAULT 0,
+    session_version INTEGER NOT NULL DEFAULT 1,
+    mfa_enabled INTEGER NOT NULL DEFAULT 0,
+    mfa_secret TEXT,
+    created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     failed_login_attempts INTEGER NOT NULL DEFAULT 0,
     locked_until TEXT,
     last_login_at TEXT,
+    updated_at TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
@@ -338,6 +344,54 @@ const SQLITE_SCHEMA_SQL = `
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
+  CREATE TABLE IF NOT EXISTS organisation_access_control (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    organisation_name TEXT NOT NULL DEFAULT 'Dragonkite Kenya Ltd',
+    access_status TEXT NOT NULL CHECK (access_status IN ('ACTIVE', 'PAYMENT_PENDING', 'SUSPENDED', 'REACTIVATION_PENDING', 'DEACTIVATED')) DEFAULT 'ACTIVE',
+    billing_status_note TEXT,
+    payment_policy_summary TEXT,
+    agreed_amount_ksh INTEGER,
+    payment_due_date TEXT,
+    grace_period_days INTEGER NOT NULL DEFAULT 7,
+    grace_period_ends_at TEXT,
+    payment_reference TEXT,
+    notice_sent_at TEXT,
+    suspension_reason TEXT,
+    suspended_at TEXT,
+    reactivated_at TEXT,
+    support_contact_email TEXT,
+    support_contact_phone TEXT,
+    updated_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    updated_by_username TEXT,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS organisation_access_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    previous_status TEXT NOT NULL,
+    new_status TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    billing_note TEXT,
+    payment_reference TEXT,
+    grace_period_days INTEGER,
+    changed_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    changed_by_username TEXT NOT NULL,
+    changed_by_role TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS platform_support_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    username_snapshot TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK (mode IN ('READ_ONLY', 'FULL_TROUBLESHOOTING')),
+    reason TEXT NOT NULL,
+    ticket_ref TEXT,
+    granted_at TEXT NOT NULL DEFAULT (datetime('now')),
+    expires_at TEXT NOT NULL,
+    revoked_at TEXT
+  );
+
   CREATE INDEX IF NOT EXISTS idx_vehicles_status ON vehicles(status);
   CREATE INDEX IF NOT EXISTS idx_bookings_vehicle_dates ON bookings(vehicle_id, collection_at, expected_return_at);
   CREATE INDEX IF NOT EXISTS idx_leases_vehicle_status ON leases(vehicle_id, status);
@@ -346,6 +400,7 @@ const SQLITE_SCHEMA_SQL = `
   CREATE INDEX IF NOT EXISTS idx_maintenance_vehicle ON maintenance_records(vehicle_id, status);
   CREATE INDEX IF NOT EXISTS idx_incidents_client ON incidents(client_id);
   CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_support_sessions_user ON platform_support_sessions(user_id, revoked_at);
 `;
 
 const PG_SCHEMA_SQL = `
@@ -354,13 +409,19 @@ const PG_SCHEMA_SQL = `
     username TEXT NOT NULL UNIQUE,
     full_name TEXT NOT NULL,
     email TEXT NOT NULL UNIQUE,
-    role TEXT NOT NULL CHECK (role IN ('ADMIN', 'EMPLOYEE', 'DEVELOPER')),
+    role TEXT NOT NULL CHECK (role IN ('ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER')),
     password_hash TEXT NOT NULL,
     permissions_override_json TEXT,
     is_active INTEGER NOT NULL DEFAULT 1,
+    must_change_password INTEGER NOT NULL DEFAULT 0,
+    session_version INTEGER NOT NULL DEFAULT 1,
+    mfa_enabled INTEGER NOT NULL DEFAULT 0,
+    mfa_secret TEXT,
+    created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     failed_login_attempts INTEGER NOT NULL DEFAULT 0,
     locked_until TEXT,
     last_login_at TEXT,
+    updated_at TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP::TEXT
   );
 
@@ -640,6 +701,54 @@ const PG_SCHEMA_SQL = `
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP::TEXT
   );
 
+  CREATE TABLE IF NOT EXISTS organisation_access_control (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    organisation_name TEXT NOT NULL DEFAULT 'Dragonkite Kenya Ltd',
+    access_status TEXT NOT NULL CHECK (access_status IN ('ACTIVE', 'PAYMENT_PENDING', 'SUSPENDED', 'REACTIVATION_PENDING', 'DEACTIVATED')) DEFAULT 'ACTIVE',
+    billing_status_note TEXT,
+    payment_policy_summary TEXT,
+    agreed_amount_ksh INTEGER,
+    payment_due_date TEXT,
+    grace_period_days INTEGER NOT NULL DEFAULT 7,
+    grace_period_ends_at TEXT,
+    payment_reference TEXT,
+    notice_sent_at TEXT,
+    suspension_reason TEXT,
+    suspended_at TEXT,
+    reactivated_at TEXT,
+    support_contact_email TEXT,
+    support_contact_phone TEXT,
+    updated_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    updated_by_username TEXT,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP::TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS organisation_access_history (
+    id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    previous_status TEXT NOT NULL,
+    new_status TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    billing_note TEXT,
+    payment_reference TEXT,
+    grace_period_days INTEGER,
+    changed_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    changed_by_username TEXT NOT NULL,
+    changed_by_role TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP::TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS platform_support_sessions (
+    id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    username_snapshot TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK (mode IN ('READ_ONLY', 'FULL_TROUBLESHOOTING')),
+    reason TEXT NOT NULL,
+    ticket_ref TEXT,
+    granted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP::TEXT,
+    expires_at TEXT NOT NULL,
+    revoked_at TEXT
+  );
+
   CREATE INDEX IF NOT EXISTS idx_vehicles_status ON vehicles(status);
   CREATE INDEX IF NOT EXISTS idx_bookings_vehicle_dates ON bookings(vehicle_id, collection_at, expected_return_at);
   CREATE INDEX IF NOT EXISTS idx_leases_vehicle_status ON leases(vehicle_id, status);
@@ -648,6 +757,7 @@ const PG_SCHEMA_SQL = `
   CREATE INDEX IF NOT EXISTS idx_maintenance_vehicle ON maintenance_records(vehicle_id, status);
   CREATE INDEX IF NOT EXISTS idx_incidents_client ON incidents(client_id);
   CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_support_sessions_user ON platform_support_sessions(user_id, revoked_at);
 
   ALTER TABLE users ENABLE ROW LEVEL SECURITY;
   ALTER TABLE vehicle_owners ENABLE ROW LEVEL SECURITY;
@@ -667,25 +777,262 @@ const PG_SCHEMA_SQL = `
   ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
   ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
   ALTER TABLE business_decisions ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE organisation_access_control ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE organisation_access_history ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE platform_support_sessions ENABLE ROW LEVEL SECURITY;
 `;
 
-async function initializeAndSeedDatabase(db: AppDatabase): Promise<void> {
-  await initializeSchema(db);
+function isValidScryptHash(hash: unknown): boolean {
+  if (typeof hash !== 'string') return false;
+  const parts = hash.split(':');
+  if (parts.length !== 2) return false;
+  const [salt, keyHex] = parts;
+  return Boolean(salt && keyHex && keyHex.length === 128 && /^[0-9a-f]+$/i.test(keyHex));
+}
 
-  const userCount = await db.queryOne<{ cnt: number }>('SELECT COUNT(*) as cnt FROM users');
-  if (!userCount || userCount.cnt === 0) {
-    await seedDemonstrationData(db, false);
+export async function provisionPlatformDeveloperAccount(
+  db: AppDatabase,
+  options: {
+    password: string;
+    email?: string;
+    fullName?: string;
+    mfaSecret?: string;
+    mustChangePassword?: boolean;
+    preserveExistingPassword?: boolean;
+  }
+): Promise<{ status: 'created' | 'updated'; userId: number }> {
+  const pwError = validateStrongPassword(options.password);
+  if (pwError) {
+    throw new Error(`Invalid PLATFORM_DEVELOPER password: ${pwError}`);
   }
 
-  const decisionCount = await db.queryOne<{ cnt: number }>('SELECT COUNT(*) as cnt FROM business_decisions');
-  if (!decisionCount || decisionCount.cnt === 0) {
-    await seedBusinessDecisions(db);
+  const username = 'SteveDev';
+  const email = (options.email || process.env.PLATFORM_DEVELOPER_EMAIL || 'stevedev@dragonkite.platform').trim().toLowerCase();
+  const fullName = (options.fullName || 'SteveDev (Platform Developer)').trim();
+  const passwordHash = hashPassword(options.password);
+  const nowIso = new Date().toISOString();
+  const mfaSecretInput = options.mfaSecret?.trim() || null;
+  const mustChange = options.mustChangePassword ? 1 : 0;
+
+  const existing = await db.queryOne<{
+    id: number;
+    password_hash: string;
+    mfa_enabled: number;
+    mfa_secret: string | null;
+    must_change_password: number;
+    session_version: number;
+  }>(
+    `
+    SELECT id, password_hash, mfa_enabled, mfa_secret, must_change_password, session_version
+    FROM users
+    WHERE LOWER(username) = LOWER(?)
+    ORDER BY id ASC
+    LIMIT 1
+    `,
+    username
+  );
+
+  if (existing) {
+    const keepPassword = Boolean(options.preserveExistingPassword && isValidScryptHash(existing.password_hash));
+    const nextPasswordHash = keepPassword ? existing.password_hash : passwordHash;
+    const nextMustChange = keepPassword ? Number(existing.must_change_password) : mustChange;
+    const nextMfaSecret = mfaSecretInput ?? existing.mfa_secret ?? null;
+    const nextMfaEnabled = mfaSecretInput ? 1 : Number(existing.mfa_enabled || 0);
+    const nextSessionVersion = keepPassword
+      ? Number(existing.session_version || 1)
+      : Number(existing.session_version || 1) + 1;
+
+    await db.run(
+      `
+      UPDATE users
+      SET username = ?,
+          full_name = ?,
+          email = ?,
+          role = 'PLATFORM_DEVELOPER',
+          password_hash = ?,
+          is_active = 1,
+          failed_login_attempts = 0,
+          locked_until = NULL,
+          must_change_password = ?,
+          session_version = ?,
+          mfa_enabled = ?,
+          mfa_secret = ?,
+          updated_at = ?
+      WHERE id = ?
+      `,
+      username,
+      fullName,
+      email,
+      nextPasswordHash,
+      nextMustChange,
+      nextSessionVersion,
+      nextMfaEnabled,
+      nextMfaSecret,
+      nowIso,
+      existing.id
+    );
+    return { status: 'updated', userId: Number(existing.id) };
+  }
+
+  const mfaEnabled = mfaSecretInput ? 1 : 0;
+  const inserted = await db.run(
+    `
+    INSERT INTO users (
+      username, full_name, email, role, password_hash,
+      is_active, must_change_password, session_version, mfa_enabled, mfa_secret,
+      failed_login_attempts, locked_until, updated_at
+    ) VALUES (?, ?, ?, 'PLATFORM_DEVELOPER', ?, 1, ?, 1, ?, ?, 0, NULL, ?)
+    `,
+    username,
+    fullName,
+    email,
+    passwordHash,
+    mustChange,
+    mfaEnabled,
+    mfaSecretInput,
+    nowIso
+  );
+
+  return { status: 'created', userId: Number(inserted.lastInsertRowid) };
+}
+
+export async function ensurePlatformDeveloperProvisioned(db: AppDatabase): Promise<void> {
+  const rawEnvPassword = process.env.PLATFORM_DEVELOPER_PASSWORD;
+  const configuredPassword =
+    typeof rawEnvPassword === 'string' && rawEnvPassword.trim().length > 0 ? rawEnvPassword : '';
+  const envMfaSecret = process.env.PLATFORM_DEVELOPER_MFA_SECRET?.trim() || null;
+
+  const existing = await db.queryOne<{
+    id: number;
+    username: string;
+    role: string;
+    password_hash: string;
+    is_active: number;
+    must_change_password: number;
+    failed_login_attempts: number;
+    locked_until: string | null;
+    mfa_enabled: number;
+    mfa_secret: string | null;
+  }>(
+    `
+    SELECT id, username, role, password_hash, is_active, must_change_password,
+           failed_login_attempts, locked_until, mfa_enabled, mfa_secret
+    FROM users
+    WHERE LOWER(username) = LOWER('SteveDev')
+    ORDER BY id ASC
+    LIMIT 1
+    `
+  );
+
+  if (existing) {
+    const nowIso = new Date().toISOString();
+    const hasValidHash = isValidScryptHash(existing.password_hash);
+    const forceRotateRequested = process.env.PLATFORM_DEVELOPER_FORCE_ROTATE === 'true';
+
+    let repairedHash = existing.password_hash;
+    let nextMustChange = forceRotateRequested ? 1 : Number(existing.must_change_password || 0);
+    if (!hasValidHash && configuredPassword) {
+      const pwError = validateStrongPassword(configuredPassword);
+      if (!pwError) {
+        repairedHash = hashPassword(configuredPassword);
+        nextMustChange = 1;
+      }
+    }
+
+    const nextMfaSecret = existing.mfa_secret || envMfaSecret || null;
+    const nextMfaEnabled = existing.mfa_secret ? Number(existing.mfa_enabled) : envMfaSecret ? 1 : Number(existing.mfa_enabled);
+
+    const needsRepair =
+      existing.username !== 'SteveDev' ||
+      existing.role !== 'PLATFORM_DEVELOPER' ||
+      Number(existing.is_active) !== 1 ||
+      existing.locked_until !== null ||
+      Number(existing.failed_login_attempts) > 0 ||
+      repairedHash !== existing.password_hash ||
+      nextMustChange !== Number(existing.must_change_password || 0) ||
+      nextMfaSecret !== (existing.mfa_secret ?? null) ||
+      nextMfaEnabled !== Number(existing.mfa_enabled || 0);
+
+    if (needsRepair) {
+      await db.run(
+        `
+        UPDATE users
+        SET username = 'SteveDev',
+            role = 'PLATFORM_DEVELOPER',
+            password_hash = ?,
+            is_active = 1,
+            failed_login_attempts = 0,
+            locked_until = NULL,
+            must_change_password = ?,
+            mfa_enabled = ?,
+            mfa_secret = ?,
+            updated_at = ?
+        WHERE id = ?
+        `,
+        repairedHash,
+        nextMustChange,
+        nextMfaEnabled,
+        nextMfaSecret,
+        nowIso,
+        existing.id
+      );
+    }
+    return;
+  }
+
+  if (!configuredPassword) return;
+
+  const pwError = validateStrongPassword(configuredPassword);
+  if (pwError) {
+    console.warn(`PLATFORM_DEVELOPER_PASSWORD rejected (${pwError}). Run npm run platform:provision-dev to provision SteveDev securely.`);
+    return;
+  }
+
+  const mustChangeOnInitialProvision = process.env.PLATFORM_DEVELOPER_FORCE_ROTATE !== 'false';
+  const result = await provisionPlatformDeveloperAccount(db, {
+    password: configuredPassword,
+    email: process.env.PLATFORM_DEVELOPER_EMAIL?.trim(),
+    mfaSecret: envMfaSecret || undefined,
+    mustChangePassword: mustChangeOnInitialProvision,
+  });
+
+  await db.run(
+    `
+    INSERT INTO audit_logs (
+      user_id, username_snapshot, user_role_snapshot, action, entity_type, entity_id, context_note
+    ) VALUES (?, 'SteveDev', 'PLATFORM_DEVELOPER', 'PLATFORM_DEV_PROVISIONED', 'USER', ?, ?)
+    `,
+    result.userId,
+    String(result.userId),
+    `Provisioned SteveDev PLATFORM_DEVELOPER account on startup (database: ${db.dialect}, mustChangePassword: ${mustChangeOnInitialProvision}).`
+  );
+}
+
+async function initializeAndSeedDatabase(db: AppDatabase, autoSeedDemo?: boolean): Promise<void> {
+  await initializeSchema(db);
+  await ensurePlatformDeveloperProvisioned(db);
+
+  const allowAutoSeed =
+    process.env.NODE_ENV !== 'production' &&
+    (autoSeedDemo ?? process.env.AUTO_SEED_DEMO === 'true');
+
+  if (allowAutoSeed) {
+    const userCount = await db.queryOne<{ cnt: number }>('SELECT COUNT(*) as cnt FROM users WHERE role IN (\'ADMIN\', \'EMPLOYEE\')');
+    if (!userCount || Number(userCount.cnt) === 0) {
+      await seedDemonstrationData(db, false);
+    }
+
+    const decisionCount = await db.queryOne<{ cnt: number }>('SELECT COUNT(*) as cnt FROM business_decisions');
+    if (!decisionCount || Number(decisionCount.cnt) === 0) {
+      await seedBusinessDecisions(db);
+    }
   }
 }
 
 export async function createResilientDatabase(options?: {
   databaseUrl?: string;
   sqlitePath?: string;
+  autoSeedDemo?: boolean;
 }): Promise<{ db: AppDatabase; fallbackReason: string | null }> {
   const databaseUrl = options?.databaseUrl !== undefined ? options.databaseUrl.trim() : process.env.DATABASE_URL?.trim();
   let fallbackReason: string | null = null;
@@ -694,7 +1041,7 @@ export async function createResilientDatabase(options?: {
     const pgDb = createPostgresDatabase(databaseUrl);
     try {
       await pgDb.queryOne('SELECT 1 AS ok');
-      await initializeAndSeedDatabase(pgDb);
+      await initializeAndSeedDatabase(pgDb, options?.autoSeedDemo);
       return { db: pgDb, fallbackReason: null };
     } catch (err) {
       await pgDb.close().catch(() => {});
@@ -707,7 +1054,7 @@ export async function createResilientDatabase(options?: {
 
   const sqliteDb = createSqliteDatabase(options?.sqlitePath);
   try {
-    await initializeAndSeedDatabase(sqliteDb);
+    await initializeAndSeedDatabase(sqliteDb, options?.autoSeedDemo);
     return { db: sqliteDb, fallbackReason };
   } catch (err) {
     await sqliteDb.close().catch(() => {});
@@ -715,12 +1062,16 @@ export async function createResilientDatabase(options?: {
   }
 }
 
-export async function initDb(): Promise<AppDatabase> {
+export async function initDb(options?: {
+  databaseUrl?: string;
+  sqlitePath?: string;
+  autoSeedDemo?: boolean;
+}): Promise<AppDatabase> {
   if (dbInstance) return dbInstance;
   if (initPromise) return initPromise;
 
   initPromise = (async () => {
-    const { db, fallbackReason } = await createResilientDatabase();
+    const { db, fallbackReason } = await createResilientDatabase(options);
     databaseFallbackReason = fallbackReason;
     dbInstance = db;
     return db;
@@ -732,6 +1083,16 @@ export async function initDb(): Promise<AppDatabase> {
   return initPromise;
 }
 
+export async function closeDb(): Promise<void> {
+  const current = dbInstance;
+  dbInstance = null;
+  initPromise = null;
+  databaseFallbackReason = null;
+  if (current) {
+    await current.close();
+  }
+}
+
 export function getDb(): AppDatabase {
   if (!dbInstance) {
     throw new Error('Database has not been initialized. Await initDb() before handling requests.');
@@ -739,23 +1100,133 @@ export function getDb(): AppDatabase {
   return dbInstance;
 }
 
+async function seedOrganisationAccessDefault(db: AppDatabase): Promise<void> {
+  await db.run(
+    `
+    INSERT INTO organisation_access_control (
+      id, organisation_name, access_status, billing_status_note, payment_policy_summary,
+      grace_period_days, support_contact_email, updated_at
+    ) VALUES (
+      1,
+      'Dragonkite Kenya Ltd',
+      'ACTIVE',
+      'Organisation account active and in good standing.',
+      'Access is governed by agreed platform billing & maintenance terms.',
+      7,
+      ?,
+      ?
+    )
+    ON CONFLICT (id) DO NOTHING
+    `,
+    process.env.PLATFORM_SUPPORT_EMAIL?.trim() || 'support@dragonkite.platform',
+    new Date().toISOString()
+  );
+}
+
 async function initializeSchema(db: AppDatabase): Promise<void> {
   if (db.dialect === 'postgres') {
     await db.exec(PG_SCHEMA_SQL);
     await db.exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions_override_json TEXT;');
+    await db.exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password INTEGER NOT NULL DEFAULT 0;');
+    await db.exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 1;');
+    await db.exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_enabled INTEGER NOT NULL DEFAULT 0;');
+    await db.exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_secret TEXT;');
+    await db.exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL;');
+    await db.exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TEXT;');
     await db.exec('ALTER TABLE contracts ADD COLUMN IF NOT EXISTS document_data_base64 TEXT;');
+    await db.exec("UPDATE users SET role = 'PLATFORM_DEVELOPER' WHERE role = 'DEVELOPER';");
+    await db.exec('ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;');
+    await db.exec("ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER'));");
+    await seedOrganisationAccessDefault(db);
     return;
   }
 
   await db.exec(SQLITE_SCHEMA_SQL);
+  const tableDef = await db.queryOne<{ sql: string }>(
+    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'"
+  );
   const userCols = await db.queryAll<{ name: string }>('PRAGMA table_info(users)');
-  if (!userCols.some((c) => c.name === 'permissions_override_json')) {
-    await db.exec('ALTER TABLE users ADD COLUMN permissions_override_json TEXT;');
+  const needsRoleMigration = Boolean(
+    tableDef?.sql &&
+      tableDef.sql.includes("'DEVELOPER'") &&
+      !tableDef.sql.includes("'PLATFORM_DEVELOPER'")
+  );
+
+  if (needsRoleMigration) {
+    await db.exec('PRAGMA foreign_keys = OFF;');
+    try {
+      await db.transaction(async (tx) => {
+        await tx.exec(`
+          CREATE TABLE users_new (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL UNIQUE,
+            full_name TEXT NOT NULL,
+            email TEXT NOT NULL UNIQUE,
+            role TEXT NOT NULL CHECK(role IN ('ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER')),
+            password_hash TEXT NOT NULL,
+            permissions_override_json TEXT,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            must_change_password INTEGER NOT NULL DEFAULT 0,
+            session_version INTEGER NOT NULL DEFAULT 1,
+            mfa_enabled INTEGER NOT NULL DEFAULT 0,
+            mfa_secret TEXT,
+            created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            failed_login_attempts INTEGER NOT NULL DEFAULT 0,
+            locked_until TEXT,
+            last_login_at TEXT,
+            updated_at TEXT,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+          );
+        `);
+        const hasPermOverride = userCols.some((c) => c.name === 'permissions_override_json');
+        await tx.exec(`
+          INSERT INTO users_new (
+            id, username, full_name, email, role, password_hash, permissions_override_json,
+            is_active, failed_login_attempts, locked_until, last_login_at, created_at
+          )
+          SELECT
+            id,
+            username,
+            full_name,
+            email,
+            CASE WHEN role = 'DEVELOPER' THEN 'PLATFORM_DEVELOPER' ELSE role END,
+            password_hash,
+            ${hasPermOverride ? 'permissions_override_json' : 'NULL'},
+            is_active,
+            failed_login_attempts,
+            locked_until,
+            last_login_at,
+            created_at
+          FROM users;
+        `);
+        await tx.exec('DROP TABLE users;');
+        await tx.exec('ALTER TABLE users_new RENAME TO users;');
+      });
+    } finally {
+      await db.exec('PRAGMA foreign_keys = ON;');
+    }
+  } else {
+    const addCols: Array<[string, string]> = [
+      ['permissions_override_json', 'TEXT'],
+      ['must_change_password', 'INTEGER NOT NULL DEFAULT 0'],
+      ['session_version', 'INTEGER NOT NULL DEFAULT 1'],
+      ['mfa_enabled', 'INTEGER NOT NULL DEFAULT 0'],
+      ['mfa_secret', 'TEXT'],
+      ['created_by_user_id', 'INTEGER REFERENCES users(id) ON DELETE SET NULL'],
+      ['updated_at', 'TEXT'],
+    ];
+    for (const [colName, colDef] of addCols) {
+      if (!userCols.some((c) => c.name === colName)) {
+        await db.exec(`ALTER TABLE users ADD COLUMN ${colName} ${colDef};`);
+      }
+    }
   }
+
   const contractCols = await db.queryAll<{ name: string }>('PRAGMA table_info(contracts)');
   if (!contractCols.some((c) => c.name === 'document_data_base64')) {
     await db.exec('ALTER TABLE contracts ADD COLUMN document_data_base64 TEXT;');
   }
+  await seedOrganisationAccessDefault(db);
 }
 
 export async function seedBusinessDecisions(db: DbClient): Promise<void> {
@@ -866,11 +1337,11 @@ export async function seedDemonstrationData(db: AppDatabase, wipeExisting: boole
       VALUES (?, ?, ?, ?, ?, 1)
     `;
 
-    const haroldId = (await tx.run(insertUserSql, 'harold', 'Harold Mwangi (Co-Owner)', 'harold@hvleasing.co.ke', 'ADMIN', hashPassword('HaroldDemo!2026'))).lastInsertRowid;
-    const victorId = (await tx.run(insertUserSql, 'victor', 'Victor Ochieng (Co-Owner)', 'victor@hvleasing.co.ke', 'ADMIN', hashPassword('VictorDemo!2026'))).lastInsertRowid;
-    const graceId = (await tx.run(insertUserSql, 'grace', 'Grace Wanjiku (Fleet Officer)', 'grace@hvleasing.co.ke', 'EMPLOYEE', hashPassword('EmployeeDemo!2026'))).lastInsertRowid;
-    const davidId = (await tx.run(insertUserSql, 'david', 'David Kamau (Leasing Desk)', 'david@hvleasing.co.ke', 'EMPLOYEE', hashPassword('EmployeeDemo!2026'))).lastInsertRowid;
-    await tx.run(insertUserSql, 'devops', 'System Developer (Technical)', 'devops@hvleasing.co.ke', 'DEVELOPER', hashPassword('DevOpsDemo!2026'));
+    const haroldId = (await tx.run(insertUserSql, 'harold', 'Harold Mwangi (Co-Owner)', 'harold@dragonkite.co.ke', 'ADMIN', hashPassword('HaroldDemo!2026'))).lastInsertRowid;
+    const victorId = (await tx.run(insertUserSql, 'victor', 'Victor Ochieng (Co-Owner)', 'victor@dragonkite.co.ke', 'ADMIN', hashPassword('VictorDemo!2026'))).lastInsertRowid;
+    const graceId = (await tx.run(insertUserSql, 'grace', 'Grace Wanjiku (Fleet Officer)', 'grace@dragonkite.co.ke', 'EMPLOYEE', hashPassword('EmployeeDemo!2026'))).lastInsertRowid;
+    const davidId = (await tx.run(insertUserSql, 'david', 'David Kamau (Leasing Desk)', 'david@dragonkite.co.ke', 'EMPLOYEE', hashPassword('EmployeeDemo!2026'))).lastInsertRowid;
+    await tx.run(insertUserSql, 'devops', 'Platform Developer Demo', 'devops@dragonkite.platform', 'PLATFORM_DEVELOPER', hashPassword('DevOpsDemo!2026'));
 
     const insertOwnerSql = `
       INSERT INTO vehicle_owners (owner_name, contact_phone, contact_email, id_or_company_ref, notes, is_demo)
@@ -1029,7 +1500,7 @@ export async function seedDemonstrationData(db: AppDatabase, wipeExisting: boole
     `;
     await tx.run(insertContractSql, 'CTR-CLI-2026-001', 'CLIENT_LEASE', v1, c1, null, l1, 'Client Lease Agreement — KDM 412T (Safari Logistics)', 'Standard client-facing lease template (pending formal legal wording sign-off by Harold & Victor). Covers collection condition, return schedule, and damage liability.', 'demo_client_agreement_LSE2026_001.txt', sampleClientPdf, 'text/plain', Buffer.byteLength(sampleClientText, 'utf8'), sampleClientBase64, graceId);
     await tx.run(insertContractSql, 'CTR-CLI-2026-002', 'CLIENT_LEASE', v2, c2, null, l2, 'Client Lease Agreement — KDL 889R (Amina Hassan)', 'Standard 3-day client lease agreement. Expected return tomorrow 3:00 PM.', null, null, null, null, null, davidId);
-    await tx.run(insertContractSql, 'CTR-OWN-2026-001', 'OWNER_AGREEMENT', v1, null, owner1Id, null, 'Confidential Owner Consignment Agreement — KDM 412T', 'CONFIDENTIAL: Business-to-Vehicle-Owner agreement between HV Leasing and Demonstration Partner A. Restricted strictly to Harold & Victor.', 'demo_owner_agreement_OWN_KDM412T.txt', sampleOwnerPdf, 'text/plain', Buffer.byteLength(sampleOwnerText, 'utf8'), sampleOwnerBase64, haroldId);
+    await tx.run(insertContractSql, 'CTR-OWN-2026-001', 'OWNER_AGREEMENT', v1, null, owner1Id, null, 'Confidential Owner Consignment Agreement — KDM 412T', 'CONFIDENTIAL: Business-to-Vehicle-Owner agreement between Dragonkite Kenya Ltd and Demonstration Partner A. Restricted strictly to Administrators.', 'demo_owner_agreement_OWN_KDM412T.txt', sampleOwnerPdf, 'text/plain', Buffer.byteLength(sampleOwnerText, 'utf8'), sampleOwnerBase64, haroldId);
 
     const decCount = await tx.queryOne<{ cnt: number }>('SELECT COUNT(*) as cnt FROM business_decisions');
     if (!decCount || decCount.cnt === 0) {
@@ -1053,30 +1524,39 @@ export async function seedDemonstrationData(db: AppDatabase, wipeExisting: boole
 }
 
 export async function clearDemonstrationDataOnly(db: AppDatabase): Promise<Record<string, number>> {
-  return db.transaction(async (tx) => {
-    const counts: Record<string, number> = {};
-    counts.contracts = (await tx.run('DELETE FROM contracts WHERE is_demo = 1')).changes;
-    counts.incidents = (await tx.run('DELETE FROM incidents WHERE is_demo = 1')).changes;
-    counts.inspections = (
+  const demoFilesToRemove: string[] = [];
+
+  const counts = await db.transaction(async (tx) => {
+    const fileRows = await tx.queryAll<{ stored_filename: string | null }>(
+      'SELECT stored_filename FROM contracts WHERE is_demo = 1 AND stored_filename IS NOT NULL'
+    );
+    for (const r of fileRows) {
+      if (r.stored_filename) demoFilesToRemove.push(path.basename(r.stored_filename));
+    }
+
+    const removed: Record<string, number> = {};
+    removed.contracts = (await tx.run('DELETE FROM contracts WHERE is_demo = 1')).changes;
+    removed.incidents = (await tx.run('DELETE FROM incidents WHERE is_demo = 1')).changes;
+    removed.inspections = (
       await tx.run(`
         DELETE FROM inspections
         WHERE lease_id IN (SELECT id FROM leases WHERE is_demo = 1)
            OR vehicle_id IN (SELECT id FROM vehicles WHERE is_demo = 1)
       `)
     ).changes;
-    counts.maintenance = (await tx.run('DELETE FROM maintenance_records WHERE is_demo = 1')).changes;
-    counts.ownerPayments = (await tx.run('DELETE FROM owner_payments WHERE is_demo = 1')).changes;
-    counts.expenses = (await tx.run('DELETE FROM expenses WHERE is_demo = 1')).changes;
-    counts.paymentAdjustments = (
+    removed.maintenance = (await tx.run('DELETE FROM maintenance_records WHERE is_demo = 1')).changes;
+    removed.ownerPayments = (await tx.run('DELETE FROM owner_payments WHERE is_demo = 1')).changes;
+    removed.expenses = (await tx.run('DELETE FROM expenses WHERE is_demo = 1')).changes;
+    removed.paymentAdjustments = (
       await tx.run('DELETE FROM payment_adjustments WHERE payment_id IN (SELECT id FROM payments WHERE is_demo = 1)')
     ).changes;
-    counts.payments = (await tx.run('DELETE FROM payments WHERE is_demo = 1')).changes;
-    counts.leases = (await tx.run('DELETE FROM leases WHERE is_demo = 1')).changes;
-    counts.bookings = (await tx.run('DELETE FROM bookings WHERE is_demo = 1')).changes;
-    counts.ownershipArrangements = (
+    removed.payments = (await tx.run('DELETE FROM payments WHERE is_demo = 1')).changes;
+    removed.leases = (await tx.run('DELETE FROM leases WHERE is_demo = 1')).changes;
+    removed.bookings = (await tx.run('DELETE FROM bookings WHERE is_demo = 1')).changes;
+    removed.ownershipArrangements = (
       await tx.run('DELETE FROM vehicle_ownership_arrangements WHERE is_demo = 1')
     ).changes;
-    counts.vehicles = (
+    removed.vehicles = (
       await tx.run(`
         DELETE FROM vehicles WHERE is_demo = 1
           AND id NOT IN (SELECT vehicle_id FROM bookings)
@@ -1086,20 +1566,127 @@ export async function clearDemonstrationDataOnly(db: AppDatabase): Promise<Recor
           AND id NOT IN (SELECT vehicle_id FROM inspections)
       `)
     ).changes;
-    counts.owners = (
+    removed.owners = (
       await tx.run(`
         DELETE FROM vehicle_owners WHERE is_demo = 1
           AND id NOT IN (SELECT owner_id FROM owner_payments)
+          AND id NOT IN (SELECT owner_id FROM vehicle_ownership_arrangements WHERE owner_id IS NOT NULL)
       `)
     ).changes;
-    counts.clients = (
+    removed.clients = (
       await tx.run(`
         DELETE FROM clients WHERE is_demo = 1
           AND id NOT IN (SELECT client_id FROM bookings)
           AND id NOT IN (SELECT client_id FROM leases)
       `)
     ).changes;
-    counts.notifications = (await tx.run('DELETE FROM notifications')).changes;
-    return counts;
+    removed.notifications = (await tx.run('DELETE FROM notifications')).changes;
+    return removed;
   });
+
+  const storageDir = path.resolve(process.cwd(), 'storage', 'documents');
+  if (fs.existsSync(storageDir)) {
+    for (const file of demoFilesToRemove) {
+      const target = path.resolve(storageDir, file);
+      if (target.startsWith(storageDir + path.sep) && fs.existsSync(target)) {
+        fs.unlinkSync(target);
+      }
+    }
+  }
+
+  return counts;
 }
+
+export const DEMO_USERNAMES = ['harold', 'victor', 'grace', 'david', 'devops'] as const;
+
+export async function cleanupProductionDemonstrationData(db: AppDatabase): Promise<{
+  removedCounts: Record<string, number>;
+  removedFiles: string[];
+}> {
+  const filesToDelete = new Set<string>();
+
+  const removedCounts = await db.transaction(async (tx) => {
+    const fileRows = await tx.queryAll<{ stored_filename: string | null }>(
+      'SELECT stored_filename FROM contracts WHERE is_demo = 1 AND stored_filename IS NOT NULL'
+    );
+    for (const row of fileRows) {
+      if (row.stored_filename) filesToDelete.add(path.basename(row.stored_filename));
+    }
+
+    const removed: Record<string, number> = {};
+    removed.contracts = (await tx.run('DELETE FROM contracts WHERE is_demo = 1')).changes;
+    removed.incidents = (await tx.run('DELETE FROM incidents WHERE is_demo = 1')).changes;
+    removed.inspections = (
+      await tx.run(`
+        DELETE FROM inspections
+        WHERE lease_id IN (SELECT id FROM leases WHERE is_demo = 1)
+           OR vehicle_id IN (SELECT id FROM vehicles WHERE is_demo = 1)
+      `)
+    ).changes;
+    removed.maintenance_records = (await tx.run('DELETE FROM maintenance_records WHERE is_demo = 1')).changes;
+    removed.owner_payments = (await tx.run('DELETE FROM owner_payments WHERE is_demo = 1')).changes;
+    removed.expenses = (await tx.run('DELETE FROM expenses WHERE is_demo = 1')).changes;
+    removed.payment_adjustments = (
+      await tx.run('DELETE FROM payment_adjustments WHERE payment_id IN (SELECT id FROM payments WHERE is_demo = 1)')
+    ).changes;
+    removed.payments = (await tx.run('DELETE FROM payments WHERE is_demo = 1')).changes;
+    removed.leases = (await tx.run('DELETE FROM leases WHERE is_demo = 1')).changes;
+    removed.bookings = (await tx.run('DELETE FROM bookings WHERE is_demo = 1')).changes;
+    removed.vehicle_ownership_arrangements = (
+      await tx.run('DELETE FROM vehicle_ownership_arrangements WHERE is_demo = 1')
+    ).changes;
+    removed.vehicles = (
+      await tx.run(`
+        DELETE FROM vehicles WHERE is_demo = 1
+          AND id NOT IN (SELECT vehicle_id FROM bookings)
+          AND id NOT IN (SELECT vehicle_id FROM leases)
+          AND id NOT IN (SELECT vehicle_id FROM maintenance_records)
+          AND id NOT IN (SELECT vehicle_id FROM incidents)
+          AND id NOT IN (SELECT vehicle_id FROM inspections)
+      `)
+    ).changes;
+    removed.vehicle_owners = (
+      await tx.run(`
+        DELETE FROM vehicle_owners WHERE is_demo = 1
+          AND id NOT IN (SELECT owner_id FROM owner_payments)
+          AND id NOT IN (SELECT owner_id FROM vehicle_ownership_arrangements WHERE owner_id IS NOT NULL)
+      `)
+    ).changes;
+    removed.clients = (
+      await tx.run(`
+        DELETE FROM clients WHERE is_demo = 1
+          AND id NOT IN (SELECT client_id FROM bookings)
+          AND id NOT IN (SELECT client_id FROM leases)
+      `)
+    ).changes;
+    removed.business_decisions = (await tx.run('DELETE FROM business_decisions WHERE is_demo = 1')).changes;
+    removed.notifications = (await tx.run('DELETE FROM notifications')).changes;
+    removed.users = (
+      await tx.run("DELETE FROM users WHERE LOWER(username) IN ('harold', 'victor', 'grace', 'david', 'devops') AND LOWER(username) != 'stevedev'")
+    ).changes;
+    removed.audit_logs = (
+      await tx.run(
+        "DELETE FROM audit_logs WHERE action = 'SYSTEM_SEED_DEMO' OR action LIKE 'DEMO_%' OR entity_id = 'DEMO_DATASET'"
+      )
+    ).changes;
+
+    return removed;
+  });
+
+  const removedFiles: string[] = [];
+  const storageDir = path.resolve(process.cwd(), 'storage', 'documents');
+  if (fs.existsSync(storageDir)) {
+    for (const entry of fs.readdirSync(storageDir)) {
+      if (entry.startsWith('demo_') || filesToDelete.has(entry)) {
+        const target = path.resolve(storageDir, entry);
+        if (target.startsWith(storageDir + path.sep) && fs.existsSync(target)) {
+          fs.unlinkSync(target);
+          removedFiles.push(entry);
+        }
+      }
+    }
+  }
+
+  return { removedCounts, removedFiles };
+}
+

@@ -2,7 +2,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
-import type { AuthenticatedUser, PermissionKey, UserRole } from './types.ts';
+import type {
+  AuthenticatedUser,
+  PermissionKey,
+  SupportSessionInfo,
+  UserRole,
+} from './types.ts';
 
 const RUNTIME_FALLBACK_SECRET = crypto.randomBytes(32).toString('hex');
 const SESSION_COOKIE_NAME = 'hv_fleet_session';
@@ -11,6 +16,141 @@ const SESSION_TTL_MS = 8 * 60 * 60 * 1000; // 8-hour shift session
 
 function getSessionSecret(): string {
   return process.env.SESSION_SECRET || RUNTIME_FALLBACK_SECRET;
+}
+
+export function isDemoToolsEnabled(): boolean {
+  return process.env.NODE_ENV !== 'production' && process.env.ENABLE_DEMO_TOOLS === 'true';
+}
+
+export function validateStrongPassword(password: string): string | null {
+  if (typeof password !== 'string' || password.length < 10) {
+    return 'Password must be at least 10 characters long.';
+  }
+  if (!/[A-Z]/.test(password)) {
+    return 'Password must include at least one uppercase letter.';
+  }
+  if (!/[a-z]/.test(password)) {
+    return 'Password must include at least one lowercase letter.';
+  }
+  if (!/[0-9]/.test(password)) {
+    return 'Password must include at least one number.';
+  }
+  if (!/[^A-Za-z0-9]/.test(password)) {
+    return 'Password must include at least one special character.';
+  }
+  return null;
+}
+
+export function generateTemporaryPassword(length = 14): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '!@#$%^&*-_';
+  const all = upper + lower + digits + symbols;
+
+  const chars: string[] = [
+    upper[crypto.randomInt(upper.length)],
+    lower[crypto.randomInt(lower.length)],
+    digits[crypto.randomInt(digits.length)],
+    symbols[crypto.randomInt(symbols.length)],
+  ];
+
+  while (chars.length < Math.max(12, length)) {
+    chars.push(all[crypto.randomInt(all.length)]);
+  }
+
+  for (let i = chars.length - 1; i > 0; i -= 1) {
+    const j = crypto.randomInt(i + 1);
+    const tmp = chars[i];
+    chars[i] = chars[j];
+    chars[j] = tmp;
+  }
+
+  return chars.join('');
+}
+
+export function timingSafeEqualStrings(a: string, b: string): boolean {
+  const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
+  const hashB = crypto.createHash('sha256').update(b, 'utf8').digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+// RFC 6238 / RFC 4226 Base32 TOTP (zero external dependencies)
+const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+export function encodeBase32(buffer: Buffer): string {
+  let bits = 0;
+  let value = 0;
+  let output = '';
+  for (const byte of buffer) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      output += BASE32_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) {
+    output += BASE32_ALPHABET[(value << (5 - bits)) & 31];
+  }
+  return output;
+}
+
+export function decodeBase32(input: string): Buffer {
+  const cleaned = input.toUpperCase().replace(/[^A-Z2-7]/g, '');
+  let bits = 0;
+  let value = 0;
+  const bytes: number[] = [];
+  for (const char of cleaned) {
+    const idx = BASE32_ALPHABET.indexOf(char);
+    if (idx === -1) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(bytes);
+}
+
+export function generateTotpSecret(): string {
+  return encodeBase32(crypto.randomBytes(20));
+}
+
+export function buildOtpAuthUri(username: string, secret: string, issuer = 'Dragonkite Kenya Ltd'): string {
+  const label = encodeURIComponent(`${issuer}:${username}`);
+  const iss = encodeURIComponent(issuer);
+  return `otpauth://totp/${label}?secret=${encodeURIComponent(secret)}&issuer=${iss}&algorithm=SHA1&digits=6&period=30`;
+}
+
+export function generateTotpCode(secret: string, timeMs = Date.now()): string {
+  const key = decodeBase32(secret);
+  const counter = Math.floor(timeMs / 1000 / 30);
+  const counterBuf = Buffer.alloc(8);
+  counterBuf.writeBigUInt64BE(BigInt(counter), 0);
+  const hmac = crypto.createHmac('sha1', key).update(counterBuf).digest();
+  const offset = hmac[hmac.length - 1] & 0x0f;
+  const binary =
+    ((hmac[offset] & 0x7f) << 24) |
+    ((hmac[offset + 1] & 0xff) << 16) |
+    ((hmac[offset + 2] & 0xff) << 8) |
+    (hmac[offset + 3] & 0xff);
+  return String(binary % 1_000_000).padStart(6, '0');
+}
+
+export function verifyTotpCode(secret: string | null | undefined, code: string | undefined, windowSteps = 1): boolean {
+  if (!secret || !code) return false;
+  const cleanedCode = code.trim().replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(cleanedCode)) return false;
+  const now = Date.now();
+  for (let step = -windowSteps; step <= windowSteps; step += 1) {
+    const candidate = generateTotpCode(secret, now + step * 30_000);
+    if (timingSafeEqualStrings(candidate, cleanedCode)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export const ROLE_PERMISSIONS: Record<UserRole, PermissionKey[]> = {
@@ -31,6 +171,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, PermissionKey[]> = {
     'manage_maintenance',
     'manage_incidents',
     'manage_users',
+    'revoke_user_sessions',
     'view_audit_logs',
     'manage_decisions',
     'manage_demo_data',
@@ -48,8 +189,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, PermissionKey[]> = {
     'manage_maintenance',
     'manage_incidents',
   ],
-  DEVELOPER: [
-    'view_vehicles',
+  PLATFORM_DEVELOPER: [
+    'manage_platform_access',
+    'manage_platform_diagnostics',
+    'revoke_user_sessions',
     'view_audit_logs',
     'reset_demo_data',
   ],
@@ -58,7 +201,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, PermissionKey[]> = {
 export interface PermissionDefinition {
   key: PermissionKey;
   label: string;
-  group: 'OPERATIONS' | 'CONFIDENTIAL_FINANCE' | 'GOVERNANCE';
+  group: 'OPERATIONS' | 'CONFIDENTIAL_FINANCE' | 'GOVERNANCE' | 'PLATFORM';
   description: string;
   sensitive: boolean;
 }
@@ -79,11 +222,14 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
   { key: 'manage_expenses', label: 'Manage Expenses', group: 'CONFIDENTIAL_FINANCE', description: 'Record and reverse vehicle or operating expenses.', sensitive: true },
   { key: 'manage_owner_contracts', label: 'Manage Owners & Payouts', group: 'CONFIDENTIAL_FINANCE', description: 'View and modify confidential owner agreements and payouts.', sensitive: true },
   { key: 'view_profitability', label: 'View Net Profitability', group: 'CONFIDENTIAL_FINANCE', description: 'Access per-vehicle net contribution and loan balances.', sensitive: true },
-  { key: 'manage_users', label: 'Manage Users & RBAC', group: 'GOVERNANCE', description: 'Create accounts, change roles, customize permissions, and toggle access.', sensitive: true },
+  { key: 'manage_users', label: 'Manage Staff & RBAC', group: 'GOVERNANCE', description: 'Create employee/admin accounts, assign roles, reset passwords, and toggle access.', sensitive: true },
+  { key: 'revoke_user_sessions', label: 'Revoke User Sessions', group: 'GOVERNANCE', description: 'Force-terminate active login sessions for company users.', sensitive: true },
   { key: 'view_audit_logs', label: 'View Immutable Audit Trail', group: 'GOVERNANCE', description: 'Inspect security events, actor snapshots, and JSON diffs.', sensitive: false },
   { key: 'manage_decisions', label: 'Manage Business Rules & Decisions', group: 'GOVERNANCE', description: 'Review, update, approve, or log governance policy decisions.', sensitive: true },
   { key: 'manage_demo_data', label: 'Manage Demo Records', group: 'GOVERNANCE', description: 'Create, update, and selectively clear demonstration records.', sensitive: false },
   { key: 'reset_demo_data', label: 'Reset Baseline Demo Data', group: 'GOVERNANCE', description: 'Review demo dataset status and restore baseline demonstration records.', sensitive: false },
+  { key: 'manage_platform_access', label: 'Manage Organisation Access & Billing', group: 'PLATFORM', description: 'Control payment notices, suspension, reactivation, and support sessions.', sensitive: true },
+  { key: 'manage_platform_diagnostics', label: 'Platform System Diagnostics', group: 'PLATFORM', description: 'Inspect database health, RLS readiness, and technical configuration.', sensitive: true },
 ];
 
 const VALID_PERMISSION_SET = new Set<PermissionKey>(PERMISSION_CATALOG.map((p) => p.key));
@@ -126,27 +272,35 @@ export function hashPassword(password: string): string {
 }
 
 export function verifyPassword(password: string, storedHash: string): boolean {
+  if (typeof password !== 'string' || typeof storedHash !== 'string') return false;
   const parts = storedHash.split(':');
   if (parts.length !== 2) return false;
   const [salt, keyHex] = parts;
-  if (!salt || !keyHex) return false;
+  if (!salt || !keyHex || keyHex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(keyHex)) return false;
   const keyBuf = Buffer.from(keyHex, 'hex');
   const derivedBuf = crypto.scryptSync(password, salt, 64);
   if (keyBuf.length !== derivedBuf.length) return false;
   return crypto.timingSafeEqual(keyBuf, derivedBuf);
 }
 
-interface SessionPayload {
+export function simulatePasswordVerification(password: string): void {
+  if (typeof password !== 'string') return;
+  crypto.scryptSync(password, 'dragonkite-timing-parity-salt', 64);
+}
+
+export interface SessionPayload {
   uid: number;
   role: UserRole;
+  sv: number;
   exp: number;
   nonce: string;
 }
 
-export function signSessionToken(userId: number, role: UserRole): string {
+export function signSessionToken(userId: number, role: UserRole, sessionVersion = 1): string {
   const payload: SessionPayload = {
     uid: userId,
     role,
+    sv: sessionVersion,
     exp: Date.now() + SESSION_TTL_MS,
     nonce: crypto.randomBytes(8).toString('hex'),
   };
@@ -178,7 +332,12 @@ export function verifySessionToken(token: string | undefined): SessionPayload | 
 
   try {
     const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as SessionPayload;
-    if (!parsed || typeof parsed.uid !== 'number' || typeof parsed.exp !== 'number') {
+    if (
+      !parsed ||
+      typeof parsed.uid !== 'number' ||
+      typeof parsed.exp !== 'number' ||
+      typeof parsed.sv !== 'number'
+    ) {
       return null;
     }
     if (Date.now() > parsed.exp) {
@@ -267,7 +426,13 @@ export function validateCsrf(req: Request, res: Response, next: NextFunction): v
     next();
     return;
   }
-  if (req.path === '/auth/login' || req.path === '/auth/logout') {
+  if (
+    req.path === '/auth/login' ||
+    req.path === '/auth/logout' ||
+    req.path === '/auth/setup-admin' ||
+    req.path === '/organisation/submit-payment-notice' ||
+    req.path === '/platform/bootstrap-developer'
+  ) {
     next();
     return;
   }
@@ -291,6 +456,7 @@ export function validateCsrf(req: Request, res: Response, next: NextFunction): v
 
 export interface RequestWithUser extends Request {
   authUser?: AuthenticatedUser;
+  supportSession?: SupportSessionInfo | null;
 }
 
 export function hasPermission(user: AuthenticatedUser | undefined, perm: PermissionKey): boolean {

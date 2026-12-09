@@ -39,7 +39,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
   const [actChargeKsh, setActChargeKsh] = useState('');
   const [actMileage, setActMileage] = useState('');
   const [actCondNotes, setActCondNotes] = useState('Verified clean exterior, spare tyre, and fuel level at collection.');
-  const [actTerms, setActTerms] = useState('Standard client lease terms applied (pending final legal wording).');
+  const [actTerms, setActTerms] = useState('Standard vehicle lease agreement terms.');
 
   // Record Return Modal
   const [returnLease, setReturnLease] = useState<LeaseRecord | null>(null);
@@ -237,7 +237,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
           {hasPerm(user, 'manage_bookings') && (
             <button
               type="button"
@@ -250,9 +250,9 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                 setBReturnAt(new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 16));
                 setBookingModalOpen(true);
               }}
-              className="h-9 px-3.5 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="min-h-[42px] sm:h-9 px-3.5 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4 shrink-0" />
               <span>New Booking</span>
             </button>
           )}
@@ -260,9 +260,9 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
             <button
               type="button"
               onClick={() => openActivateModal(null)}
-              className="h-9 px-3.5 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="min-h-[42px] sm:h-9 px-3.5 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
-              <CheckCircle2 className="w-4 h-4" />
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>Direct Collection / Lease</span>
             </button>
           )}
@@ -270,11 +270,11 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
       </div>
 
       {/* Sub-navigation Tabs */}
-      <div className="flex items-center gap-2 border-b border-[#E2E7E8]">
+      <div className="-mx-3 px-3 sm:mx-0 sm:px-0 flex items-center gap-2 border-b border-[#E2E7E8] overflow-x-auto no-scrollbar">
         <button
           type="button"
           onClick={() => setSubTab('LEASES')}
-          className={`px-3.5 py-2 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+          className={`min-h-[42px] px-3.5 py-2 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
             subTab === 'LEASES'
               ? 'border-[#B87948] text-[#172B3A]'
               : 'border-transparent text-[#75818A] hover:text-[#172B3A]'
@@ -285,7 +285,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
         <button
           type="button"
           onClick={() => setSubTab('BOOKINGS')}
-          className={`px-3.5 py-2 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+          className={`min-h-[42px] px-3.5 py-2 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
             subTab === 'BOOKINGS'
               ? 'border-[#B87948] text-[#172B3A]'
               : 'border-transparent text-[#75818A] hover:text-[#172B3A]'
@@ -302,31 +302,40 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
       {loading ? (
         <div className="h-48 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
       ) : subTab === 'LEASES' ? (
+        filteredLeases.length === 0 ? (
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center text-sm text-[#536675]">
+            {!searchLower && leases.length === 0
+              ? 'No active or completed leases recorded yet.'
+              : 'No leases match your search criteria.'}
+          </div>
+        ) : (
         <>
           {/* Mobile Leases List (< md) */}
           <div className="md:hidden space-y-2.5">
             {filteredLeases.map((l) => (
               <div key={l.id} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-2">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-mono-num text-xs font-semibold text-[#172B3A]">{l.lease_ref}</div>
-                    <div className="text-sm font-semibold text-[#172B3A]">
+                  <div className="min-w-0">
+                    <div className="font-mono-num text-xs font-semibold text-[#172B3A] break-all">{l.lease_ref}</div>
+                    <div className="text-sm font-semibold text-[#172B3A] break-words">
                       {l.registration_number} · {l.make} {l.model}
                     </div>
-                    <div className="text-xs text-[#536675]">{l.client_name}</div>
+                    <div className="text-xs text-[#536675] break-words">{l.client_name}</div>
                   </div>
-                  <StatusBadge status={l.status} />
+                  <div className="shrink-0">
+                    <StatusBadge status={l.status} />
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-[#E2E7E8]">
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-[#75818A]">Expected Return</span>
-                    <div className="font-mono-num text-[#202B33]">{formatDateTime(l.expected_return_at)}</div>
+                    <div className="font-mono-num text-[#202B33] break-words">{formatDateTime(l.expected_return_at)}</div>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-[#75818A]">Outstanding</span>
                     <div
-                      className={`font-mono-num font-semibold ${
+                      className={`font-mono-num font-semibold break-words ${
                         l.financials.outstandingBalanceCents > 0 ? 'text-red-700' : 'text-emerald-800'
                       }`}
                     >
@@ -345,7 +354,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                           setReturnLease(l);
                           setRetMileage(String(l.collection_mileage + 150));
                         }}
-                        className="flex-1 h-9 px-3 bg-[#172B3A] text-white rounded text-xs font-semibold"
+                        className="flex-1 min-w-[140px] min-h-[42px] px-3 bg-[#172B3A] text-white rounded text-xs font-semibold"
                       >
                         Record Actual Return
                       </button>
@@ -359,7 +368,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                           setInspMileage(String(l.return_mileage || l.collection_mileage));
                           setInspDamageFound(false);
                         }}
-                        className="flex-1 h-9 px-3 bg-[#B87948] text-white rounded text-xs font-semibold"
+                        className="flex-1 min-w-[160px] min-h-[42px] px-3 bg-[#B87948] text-white rounded text-xs font-semibold"
                       >
                         Complete Return Inspection
                       </button>
@@ -372,7 +381,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
 
           {/* Desktop/Tablet Leases Table (>= md) */}
           <div className="hidden md:block bg-white border border-[#E2E7E8] rounded-md overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[780px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] text-xs font-semibold text-[#536675]">
                   <th className="py-2.5 px-3.5">Lease Ref</th>
@@ -457,6 +466,13 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
             </table>
           </div>
         </>
+        )
+      ) : filteredBookings.length === 0 ? (
+        <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center text-sm text-[#536675]">
+          {!searchLower && bookings.length === 0
+            ? 'No vehicle bookings or enquiries recorded yet.'
+            : 'No bookings match your search criteria.'}
+        </div>
       ) : (
         /* BOOKINGS TAB */
         <>
@@ -464,48 +480,50 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
             {filteredBookings.map((b) => (
               <div key={b.id} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-2">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-mono-num text-xs font-semibold text-[#172B3A]">{b.booking_ref}</div>
-                    <div className="text-sm font-semibold text-[#172B3A]">
+                  <div className="min-w-0">
+                    <div className="font-mono-num text-xs font-semibold text-[#172B3A] break-all">{b.booking_ref}</div>
+                    <div className="text-sm font-semibold text-[#172B3A] break-words">
                       {b.registration_number} · {b.client_name}
                     </div>
                   </div>
-                  <StatusBadge status={b.status} />
+                  <div className="shrink-0">
+                    <StatusBadge status={b.status} />
+                  </div>
                 </div>
-                <div className="text-xs font-mono-num text-[#536675]">
+                <div className="text-xs font-mono-num text-[#536675] break-words">
                   {formatDateTime(b.collection_at)} → {formatDateTime(b.expected_return_at)} · {formatKSh(b.agreed_charge_cents)}
                 </div>
                 {b.status === 'CONFIRMED' && hasPerm(user, 'manage_leases') && (
-                  <div className="flex gap-2 pt-0.5">
+                  <div className="flex flex-wrap gap-2 pt-0.5">
                     <button
                       type="button"
                       onClick={() => openActivateModal(b)}
-                      className="flex-1 h-9 bg-[#B87948] text-white rounded text-xs font-semibold"
+                      className="flex-1 min-w-[155px] min-h-[42px] px-3 bg-[#B87948] text-white rounded text-xs font-semibold"
                     >
                       Collect &amp; Activate Lease
                     </button>
                     <button
                       type="button"
                       onClick={() => handleBookingStatus(b.id, 'CANCELLED')}
-                      className="h-9 px-3 border border-[#E2E7E8] rounded text-xs text-[#536675]"
+                      className="min-h-[42px] px-3.5 border border-[#E2E7E8] rounded text-xs text-[#536675]"
                     >
                       Cancel
                     </button>
                   </div>
                 )}
                 {b.status === 'ENQUIRY' && hasPerm(user, 'manage_bookings') && (
-                  <div className="flex gap-2 pt-0.5">
+                  <div className="flex flex-wrap gap-2 pt-0.5">
                     <button
                       type="button"
                       onClick={() => handleBookingStatus(b.id, 'CONFIRMED')}
-                      className="flex-1 h-9 bg-[#172B3A] text-white rounded text-xs font-semibold"
+                      className="flex-1 min-w-[140px] min-h-[42px] px-3 bg-[#172B3A] text-white rounded text-xs font-semibold"
                     >
                       Confirm Booking
                     </button>
                     <button
                       type="button"
                       onClick={() => handleBookingStatus(b.id, 'CANCELLED')}
-                      className="h-9 px-3 border border-[#E2E7E8] rounded text-xs text-[#536675]"
+                      className="min-h-[42px] px-3.5 border border-[#E2E7E8] rounded text-xs text-[#536675]"
                     >
                       Cancel
                     </button>
@@ -516,7 +534,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
           </div>
 
           <div className="hidden md:block bg-white border border-[#E2E7E8] rounded-md overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[760px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] text-xs font-semibold text-[#536675]">
                   <th className="py-2.5 px-3.5">Booking Ref</th>
@@ -604,7 +622,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                 id="bk-client"
                 value={bClientId}
                 onChange={(e) => setBClientId(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 {clients.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -621,7 +639,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                 id="bk-vehicle"
                 value={bVehicleId}
                 onChange={(e) => setBVehicleId(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 {vehicles.map((v) => (
                   <option key={v.id} value={v.id}>
@@ -640,7 +658,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                 required
                 value={bCollectAt}
                 onChange={(e) => setBCollectAt(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div>
@@ -653,7 +671,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                 required
                 value={bReturnAt}
                 onChange={(e) => setBReturnAt(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div>
@@ -667,7 +685,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                 min="1"
                 value={bChargeKsh}
                 onChange={(e) => setBChargeKsh(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div>
@@ -678,7 +696,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                 id="bk-status"
                 value={bStatus}
                 onChange={(e) => setBStatus(e.target.value as 'CONFIRMED' | 'ENQUIRY')}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 <option value="CONFIRMED">Confirmed Reservation</option>
                 <option value="ENQUIRY">Tentative Enquiry</option>
@@ -693,11 +711,16 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                 rows={2}
                 value={bNotes}
                 onChange={(e) => setBNotes(e.target.value)}
-                className="w-full p-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full p-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
           </div>
 
+          {(clients.length === 0 || vehicles.length === 0) && (
+            <div className="p-3 rounded bg-amber-50 border border-amber-200 text-xs text-amber-900">
+              Register at least one client and one vehicle before creating a booking.
+            </div>
+          )}
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
             <button
               type="button"
@@ -708,7 +731,8 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
             </button>
             <button
               type="submit"
-              className="h-11 px-5 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-sm font-medium"
+              disabled={clients.length === 0 || vehicles.length === 0}
+              className="h-11 px-5 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-sm font-medium disabled:opacity-50"
             >
               Save Booking
             </button>
@@ -737,7 +761,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                   id="al-client"
                   value={actClientId}
                   onChange={(e) => setActClientId(e.target.value)}
-                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
                 >
                   {clients.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -758,7 +782,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                     const v = vehicles.find((x) => x.id === Number(e.target.value));
                     if (v) setActMileage(String(v.current_mileage));
                   }}
-                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
                 >
                   {vehicles.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -777,7 +801,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                   required
                   value={actReturnAt}
                   onChange={(e) => setActReturnAt(e.target.value)}
-                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
                 />
               </div>
               <div>
@@ -791,7 +815,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                   min="1"
                   value={actChargeKsh}
                   onChange={(e) => setActChargeKsh(e.target.value)}
-                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
                 />
               </div>
             </div>
@@ -807,7 +831,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
               required
               value={actMileage}
               onChange={(e) => setActMileage(e.target.value)}
-              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
             />
           </div>
           <div>
@@ -820,7 +844,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
               required
               value={actCondNotes}
               onChange={(e) => setActCondNotes(e.target.value)}
-              className="w-full p-3 border border-[#E2E7E8] rounded-md text-sm"
+              className="w-full p-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
             />
           </div>
           <div>
@@ -831,10 +855,15 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
               id="al-terms"
               value={actTerms}
               onChange={(e) => setActTerms(e.target.value)}
-              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm"
+              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
             />
           </div>
 
+          {!actBooking && (clients.length === 0 || vehicles.length === 0) && (
+            <div className="p-3 rounded bg-amber-50 border border-amber-200 text-xs text-amber-900">
+              Register at least one client and one vehicle before activating a direct lease.
+            </div>
+          )}
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
             <button
               type="button"
@@ -845,7 +874,8 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
             </button>
             <button
               type="submit"
-              className="h-11 px-5 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-sm font-medium"
+              disabled={!actBooking && (clients.length === 0 || vehicles.length === 0)}
+              className="h-11 px-5 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-sm font-medium disabled:opacity-50"
             >
               Confirm Handover &amp; Activate
             </button>
@@ -880,7 +910,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
               min={returnLease?.collection_mileage || 0}
               value={retMileage}
               onChange={(e) => setRetMileage(e.target.value)}
-              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
             />
           </div>
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
@@ -922,7 +952,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
               required
               value={inspMileage}
               onChange={(e) => setInspMileage(e.target.value)}
-              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
             />
           </div>
           <div>
@@ -935,7 +965,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
               required
               value={inspNotes}
               onChange={(e) => setInspNotes(e.target.value)}
-              className="w-full p-3 border border-[#E2E7E8] rounded-md text-sm"
+              className="w-full p-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
             />
           </div>
           <div className="flex items-center gap-2">
@@ -963,7 +993,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                   value={inspDamageDesc}
                   onChange={(e) => setInspDamageDesc(e.target.value)}
                   placeholder="Describe affected panel, glass, or mechanical damage..."
-                  className="w-full h-10 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                  className="w-full h-11 sm:h-10 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -976,7 +1006,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                     type="number"
                     value={inspRepairEstKsh}
                     onChange={(e) => setInspRepairEstKsh(e.target.value)}
-                    className="w-full h-10 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num bg-white"
+                    className="w-full h-11 sm:h-10 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num bg-white"
                   />
                 </div>
                 <div className="flex items-end pb-2">

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, Plus } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import type { AuthUser, ClientRecord } from '../types';
-import { formatDate, formatKSh, hasPerm } from '../utils/format';
+import { formatDate, formatKSh, hasPerm, hasSensitiveAccess } from '../utils/format';
 import { StatusBadge } from '../components/StatusBadge';
 import { Modal } from '../components/Modal';
 
@@ -183,21 +183,21 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
         </div>
 
         {/* Client Summary Card */}
-        <div className="bg-white border border-[#E2E7E8] rounded-md p-4 space-y-3">
+        <div className="bg-white border border-[#E2E7E8] rounded-md p-4 space-y-3 min-w-0">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-lg sm:text-xl font-display font-bold text-[#172B3A]">{detail.client.full_name}</h2>
+                <h2 className="text-lg sm:text-xl font-display font-bold text-[#172B3A] break-words">{detail.client.full_name}</h2>
                 <StatusBadge
                   status={detail.client.is_returning ? 'COMPLETED' : 'RESERVED'}
                   label={detail.client.is_returning ? 'Returning Customer' : 'New Customer'}
                 />
               </div>
-              <div className="text-xs sm:text-sm text-[#536675] mt-0.5">
+              <div className="text-xs sm:text-sm text-[#536675] mt-0.5 break-words">
                 {detail.client.phone} · {detail.client.email || 'No email'} · {detail.client.address}
               </div>
             </div>
-            <div className="text-left sm:text-right">
+            <div className="text-left sm:text-right shrink-0">
               <div className="text-xs text-[#75818A]">Outstanding Balance</div>
               <div
                 className={`text-lg sm:text-xl font-display font-bold font-mono-num ${
@@ -210,11 +210,11 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2.5 border-t border-[#E2E7E8] text-xs">
-            <div>
+            <div className="min-w-0 break-words">
               <span className="text-[#75818A]">ID / Passport: </span>
               <span className="font-mono-num font-medium text-[#172B3A]">{detail.client.national_id_or_passport}</span>
             </div>
-            <div>
+            <div className="min-w-0 break-words">
               <span className="text-[#75818A]">Driver License: </span>
               <span className="font-mono-num font-medium text-[#172B3A]">{detail.client.driver_license_no}</span>
             </div>
@@ -225,22 +225,22 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
           </div>
 
           {detail.client.internal_notes && (
-            <div className="text-xs text-[#536675] bg-[#F7F8F6] border border-[#E2E7E8] rounded px-3 py-2">
+            <div className="text-xs text-[#536675] bg-[#F7F8F6] border border-[#E2E7E8] rounded px-3 py-2 break-words">
               <span className="font-semibold text-[#172B3A]">Operational Notes: </span>
               {detail.client.internal_notes}
             </div>
           )}
         </div>
 
-        {/* Admin-Only Evidence-Based Assessment */}
-        {user.role === 'ADMIN' && (
+        {/* Confidential Evidence-Based Assessment */}
+        {hasSensitiveAccess(user) && (
           <form
             onSubmit={handleSaveAssessment}
             className="bg-white border border-[#E2E7E8] rounded-md p-4 space-y-2.5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[#172B3A]">
-                Evidence-Based Client Assessment (Admin Only — No Automated Risk Scores)
+              <h3 className="text-sm font-semibold text-[#111214]">
+                Evidence-Based Client Assessment (Admin &amp; Audited Support — No Automated Risk Scores)
               </h3>
               {assessmentSaved && <span className="text-xs font-medium text-emerald-800">Saved</span>}
             </div>
@@ -249,12 +249,12 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
               value={assessmentDraft}
               onChange={(e) => setAssessmentDraft(e.target.value)}
               placeholder="Document factual observations grounded in late returns, unpaid balances, traffic notices, or inspection findings..."
-              className="w-full p-2.5 border border-[#E2E7E8] rounded-md text-sm"
+              className="w-full p-2.5 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
             />
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="h-9 px-3.5 bg-[#172B3A] text-white rounded text-xs font-medium hover:bg-[#223d52]"
+                className="min-h-[40px] sm:h-9 px-3.5 bg-[#172B3A] text-white rounded text-xs font-medium hover:bg-[#223d52]"
               >
                 Update Factual Assessment
               </button>
@@ -264,7 +264,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
 
         {/* Complete Rental History & Incident Timeline */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-4">
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-4 min-w-0">
             <h3 className="text-sm sm:text-base font-semibold text-[#172B3A] mb-2">Rental &amp; Payment Timeline</h3>
             {detail.leases.length === 0 ? (
               <p className="text-sm text-[#75818A]">No completed or active leases on record.</p>
@@ -272,10 +272,10 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
               <div className="divide-y divide-[#E2E7E8]">
                 {detail.leases.map((l) => (
                   <div key={String(l.id)} className="py-2 text-xs space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <span className="font-mono-num font-semibold text-[#172B3A]">{String(l.lease_ref)}</span>
-                        <span className="font-medium text-[#202B33]">
+                        <span className="font-medium text-[#202B33] break-words">
                           {String(l.registration_number)} ({String(l.make)} {String(l.model)})
                         </span>
                       </div>
@@ -285,7 +285,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
                       {formatDate(String(l.collection_at))} to {formatDate(String(l.expected_return_at))} (
                       {String(l.duration_days)} days)
                     </div>
-                    <div className="flex flex-wrap gap-3 font-mono-num text-[#202B33]">
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono-num text-[#202B33]">
                       <span>Charged: {formatKSh(Number(l.agreed_charge_cents))}</span>
                       <span>Verified Paid: {formatKSh(l.financials?.verifiedPaidCents || 0)}</span>
                       <span
@@ -302,7 +302,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
             )}
           </div>
 
-          <div className="bg-white border border-[#E2E7E8] rounded-md p-4">
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-4 min-w-0">
             <h3 className="text-sm sm:text-base font-semibold text-[#172B3A] mb-2">Documented Conduct &amp; Incidents</h3>
             {detail.incidents.length === 0 ? (
               <p className="text-sm text-[#75818A]">No incidents or violations documented for this client.</p>
@@ -310,14 +310,14 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
               <div className="divide-y divide-[#E2E7E8]">
                 {detail.incidents.map((inc) => (
                   <div key={String(inc.id)} className="py-2 text-xs space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#172B3A]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-[#172B3A] break-words">
                         {String(inc.incident_type).replace(/_/g, ' ')} · {String(inc.registration_number)}
                       </span>
                       <StatusBadge status={String(inc.resolution_status)} />
                     </div>
-                    <p className="text-[#202B33]">{String(inc.description)}</p>
-                    <p className="text-[#75818A]">Evidence: {String(inc.evidence_note)}</p>
+                    <p className="text-[#202B33] break-words">{String(inc.description)}</p>
+                    <p className="text-[#75818A] break-words">Evidence: {String(inc.evidence_note)}</p>
                   </div>
                 ))}
               </div>
@@ -346,7 +346,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
                   required
                   value={editPhone}
                   onChange={(e) => setEditPhone(e.target.value)}
-                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
                 />
               </div>
               <div>
@@ -358,7 +358,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
                   type="email"
                   value={editEmail}
                   onChange={(e) => setEditEmail(e.target.value)}
-                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm"
+                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
                 />
               </div>
               <div className="sm:col-span-2">
@@ -369,7 +369,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
                   id="ed-addr"
                   value={editAddress}
                   onChange={(e) => setEditAddress(e.target.value)}
-                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm"
+                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
                 />
               </div>
               <div className="sm:col-span-2">
@@ -381,7 +381,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
                   rows={2}
                   value={editNotes}
                   onChange={(e) => setEditNotes(e.target.value)}
-                  className="w-full p-3 border border-[#E2E7E8] rounded-md text-sm"
+                  className="w-full p-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
                 />
               </div>
             </div>
@@ -437,19 +437,36 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
       {loading ? (
         <div className="h-44 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
       ) : clients.length === 0 ? (
-        <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center text-sm text-[#536675]">
-          No clients found matching your filter.
+        <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center space-y-2.5">
+          <p className="text-sm text-[#536675]">
+            {!globalSearch.trim()
+              ? 'No clients registered yet.'
+              : 'No clients found matching your filter.'}
+          </p>
+          {!globalSearch.trim() && hasPerm(user, 'manage_clients') && (
+            <button
+              type="button"
+              onClick={() => {
+                setFormErr(null);
+                setCreateOpen(true);
+              }}
+              className="h-9 px-3.5 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs font-medium inline-flex items-center gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Register First Client</span>
+            </button>
+          )}
         </div>
       ) : (
         <>
           {/* Mobile Card List (< md) */}
           <div className="md:hidden space-y-2.5">
             {clients.map((c) => (
-              <div key={c.id} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-2">
+              <div key={c.id} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-2 min-w-0">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-semibold text-[#172B3A] text-sm">{c.full_name}</div>
-                    <div className="text-xs text-[#75818A] font-mono-num">{c.phone}</div>
+                  <div className="min-w-0">
+                    <div className="font-semibold text-[#172B3A] text-sm break-words">{c.full_name}</div>
+                    <div className="text-xs text-[#75818A] font-mono-num break-all">{c.phone}</div>
                   </div>
                   <StatusBadge
                     status={c.is_returning ? 'COMPLETED' : 'RESERVED'}
@@ -479,7 +496,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
                 <button
                   type="button"
                   onClick={() => openClient(c.id)}
-                  className="w-full h-9 bg-[#F7F8F6] border border-[#E2E7E8] rounded text-xs font-semibold text-[#172B3A]"
+                  className="w-full min-h-[42px] bg-[#F7F8F6] border border-[#E2E7E8] rounded text-xs font-semibold text-[#172B3A]"
                 >
                   View Client History
                 </button>
@@ -489,7 +506,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
 
           {/* Desktop/Tablet Data Table (>= md) */}
           <div className="hidden md:block bg-white border border-[#E2E7E8] rounded-md overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[680px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] text-xs font-semibold text-[#536675]">
                   <th className="py-2.5 px-3.5">Client Name</th>
@@ -565,7 +582,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
             <div>
@@ -578,7 +595,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+254 7XX XXX XXX"
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div>
@@ -590,7 +607,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
             <div>
@@ -602,7 +619,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
                 required
                 value={nationalId}
                 onChange={(e) => setNationalId(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div>
@@ -614,7 +631,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
                 required
                 value={driverLicense}
                 onChange={(e) => setDriverLicense(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div className="sm:col-span-2">
@@ -625,7 +642,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
                 id="cl-addr"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
             <div className="sm:col-span-2">
@@ -637,7 +654,7 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="w-full p-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full p-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
           </div>

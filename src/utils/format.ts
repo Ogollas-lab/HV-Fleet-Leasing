@@ -39,6 +39,16 @@ export function hasPerm(user: AuthUser | null, perm: PermissionKey): boolean {
   return user.permissions.includes(perm);
 }
 
+export function hasSensitiveAccess(user: AuthUser | null): boolean {
+  if (!user) return false;
+  return user.role === 'ADMIN' || (user.role === 'PLATFORM_DEVELOPER' && Boolean(user.supportSession));
+}
+
+export function isReadOnlySupport(user: AuthUser | null): boolean {
+  if (!user || user.role !== 'PLATFORM_DEVELOPER') return false;
+  return !user.supportSession || user.supportSession.mode === 'READ_ONLY';
+}
+
 export const VEHICLE_STATUS_LABEL: Record<VehicleStatus, string> = {
   AVAILABLE: 'Available',
   RESERVED: 'Reserved',

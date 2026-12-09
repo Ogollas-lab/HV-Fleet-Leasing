@@ -8,4 +8,5 @@ coverage/
 !.env.example
 car_leasing.db*
 storage/
+backups/
 

@@ -7,7 +7,7 @@ import type {
   DecisionStatus,
   UnresolvedDecision,
 } from '../types';
-import { formatDateTime, hasPerm, humanizeCode } from '../utils/format';
+import { formatDateTime, hasPerm, humanizeCode, isReadOnlySupport } from '../utils/format';
 import { StatusBadge } from '../components/StatusBadge';
 import { Modal } from '../components/Modal';
 import {
@@ -71,8 +71,6 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
     ? 'USERS'
     : canViewAudit
     ? 'AUDIT'
-    : canResetDemo || canManageDemo
-    ? 'DEMO'
     : 'DECISIONS';
 
   const [tab, setTab] = useState<'USERS' | 'AUDIT' | 'DECISIONS' | 'DEMO'>(initialTab);
@@ -109,7 +107,7 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
   const [dImpact, setDImpact] = useState('');
   const [dPlaceholder, setDPlaceholder] = useState('');
   const [dResolution, setDResolution] = useState('');
-  const [dOwner, setDOwner] = useState('Harold & Victor');
+  const [dOwner, setDOwner] = useState('Administrators');
   const [dStatus, setDStatus] = useState<DecisionStatus>('PENDING_CONFIRMATION');
   const [decisionModalError, setDecisionModalError] = useState<string | null>(null);
   const [decisionBusy, setDecisionBusy] = useState(false);
@@ -147,8 +145,12 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
       if (canViewAudit) {
         promises.push(loadAuditLogs());
       }
-      if (canManageUsers) {
-        promises.push(apiRequest<{ users: ManagedUser[] }>('/users').then((r) => setUsers(r.users)));
+      if (canManageUsers && (user.role !== 'PLATFORM_DEVELOPER' || Boolean(user.supportSession))) {
+        promises.push(
+          apiRequest<{ users: ManagedUser[] }>('/users')
+            .then((r) => setUsers(r.users))
+            .catch(() => setUsers([]))
+        );
       }
       await Promise.all(promises);
     } finally {
@@ -156,9 +158,17 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
     }
   };
 
+  const demoToolsEnabled = Boolean(rbacData?.demoToolsEnabled);
+
   useEffect(() => {
     loadAll();
-  }, [user.id, user.role, canManageUsers, canViewAudit]);
+  }, [user.id, user.role, user.supportSession?.id, user.supportSession?.mode, canManageUsers, canViewAudit]);
+
+  useEffect(() => {
+    if (tab === 'DEMO' && !demoToolsEnabled) {
+      setTab(canManageUsers ? 'USERS' : canViewAudit ? 'AUDIT' : 'DECISIONS');
+    }
+  }, [tab, demoToolsEnabled, canManageUsers, canViewAudit]);
 
   const handleExportAuditCsv = () => {
     const header = ['ID', 'Timestamp UTC', 'Username', 'Role', 'Action', 'Entity Type', 'Entity ID', 'IP Address', 'Context'];
@@ -184,7 +194,7 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `hv-audit-trail-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `dragonkite-audit-trail-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -210,7 +220,7 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
     setDImpact('');
     setDPlaceholder('');
     setDResolution('');
-    setDOwner('Harold & Victor');
+    setDOwner('Administrators');
     setDStatus('PENDING_CONFIRMATION');
     setCreateDecisionOpen(true);
   };
@@ -292,30 +302,31 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
     <div className="space-y-3.5">
       {/* Governance Header */}
       <div className="bg-white border border-[#E2E7E8] rounded-md p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-        <div>
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#B87948]" />
-            <h2 className="text-lg font-display font-bold text-[#172B3A]">
+            <ShieldCheck className="w-4 h-4 text-[#B87948] shrink-0" />
+            <h2 className="text-lg font-display font-bold text-[#172B3A] break-words">
               Security, Governance &amp; Business Decisions
             </h2>
           </div>
           <p className="text-xs sm:text-sm text-[#75818A] mt-0.5">
-            Role-based access controls, immutable audit trail, business rule governance, and demonstration dataset management.
+            Role-based access controls, immutable audit trail, and business rule governance
+            {demoToolsEnabled ? ', plus non-production demonstration dataset controls.' : '.'}
           </p>
         </div>
 
-        <div className="text-xs text-[#536675] font-mono-num whitespace-nowrap">
+        <div className="text-xs text-[#536675] font-mono-num break-words shrink-0">
           {humanizeCode(user.role)} · {user.permissions.length} active permissions
         </div>
       </div>
 
       {/* Section Tabs */}
-      <div className="flex items-center gap-1.5 border-b border-[#E2E7E8] overflow-x-auto">
+      <div className="-mx-3 px-3 sm:mx-0 sm:px-0 flex items-center gap-1.5 border-b border-[#E2E7E8] overflow-x-auto no-scrollbar">
         {(canManageUsers || rbacData) && (
           <button
             type="button"
             onClick={() => setTab('USERS')}
-            className={`px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap ${
+            className={`min-h-[42px] px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap shrink-0 ${
               tab === 'USERS' ? 'border-[#B87948] text-[#172B3A]' : 'border-transparent text-[#75818A]'
             }`}
           >
@@ -326,7 +337,7 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
           <button
             type="button"
             onClick={() => setTab('AUDIT')}
-            className={`px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap ${
+            className={`min-h-[42px] px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap shrink-0 ${
               tab === 'AUDIT' ? 'border-[#B87948] text-[#172B3A]' : 'border-transparent text-[#75818A]'
             }`}
           >
@@ -336,17 +347,17 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
         <button
           type="button"
           onClick={() => setTab('DECISIONS')}
-          className={`px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap ${
+          className={`min-h-[42px] px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap shrink-0 ${
             tab === 'DECISIONS' ? 'border-[#B87948] text-[#172B3A]' : 'border-transparent text-[#75818A]'
           }`}
         >
           Business Rules &amp; Decisions ({decisions.length})
         </button>
-        {(canResetDemo || canManageDemo) && (
+        {demoToolsEnabled && (canResetDemo || canManageDemo) && (
           <button
             type="button"
             onClick={() => setTab('DEMO')}
-            className={`px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap ${
+            className={`min-h-[42px] px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap shrink-0 ${
               tab === 'DEMO' ? 'border-[#B87948] text-[#172B3A]' : 'border-transparent text-[#75818A]'
             }`}
           >
@@ -358,7 +369,14 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
       {loading ? (
         <div className="h-44 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
       ) : tab === 'USERS' ? (
-        <UsersRbacPanel currentUser={user} users={users} rbacData={rbacData} onRefresh={loadAll} />
+        <UsersRbacPanel
+          currentUser={user}
+          users={users}
+          rbacData={rbacData}
+          onRefresh={loadAll}
+          variant="governance"
+          readOnly={isReadOnlySupport(user)}
+        />
       ) : tab === 'AUDIT' && canViewAudit ? (
         <div className="space-y-3">
           {/* Audit Trail Filter Bar */}
@@ -376,11 +394,11 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
                   }
                 }}
                 placeholder="Search actor, action, entity ID, or context note..."
-                className="w-full h-9 pl-9 pr-3 border border-[#E2E7E8] rounded-md text-xs sm:text-sm"
+                className="w-full min-h-[40px] sm:h-9 pl-9 pr-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
               <select
                 aria-label="Filter by entity type"
                 value={auditEntityFilter}
@@ -389,7 +407,7 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
                   setAuditEntityFilter(next);
                   void loadAuditLogs(auditSearch, next, auditRoleFilter);
                 }}
-                className="h-9 px-2.5 border border-[#E2E7E8] rounded-md text-xs bg-white text-[#202B33]"
+                className="min-h-[40px] sm:h-9 px-2.5 border border-[#E2E7E8] rounded-md text-base sm:text-xs bg-white text-[#202B33] min-w-0 w-full sm:w-auto"
               >
                 <option value="ALL">All Entities</option>
                 {auditEntityTypes.map((et) => (
@@ -407,21 +425,21 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
                   setAuditRoleFilter(next);
                   void loadAuditLogs(auditSearch, auditEntityFilter, next);
                 }}
-                className="h-9 px-2.5 border border-[#E2E7E8] rounded-md text-xs bg-white text-[#202B33]"
+                className="min-h-[40px] sm:h-9 px-2.5 border border-[#E2E7E8] rounded-md text-base sm:text-xs bg-white text-[#202B33] min-w-0 w-full sm:w-auto"
               >
                 <option value="ALL">All Roles</option>
                 <option value="ADMIN">Admin</option>
                 <option value="EMPLOYEE">Employee</option>
-                <option value="DEVELOPER">Developer</option>
+                <option value="PLATFORM_DEVELOPER">Platform Developer</option>
                 <option value="UNKNOWN">Unknown / Unauth</option>
               </select>
 
               <button
                 type="button"
                 onClick={() => void loadAuditLogs(auditSearch, auditEntityFilter, auditRoleFilter)}
-                className="h-9 px-3 border border-[#E2E7E8] bg-[#F7F8F6] hover:bg-[#E2E7E8]/60 rounded-md text-xs font-semibold text-[#172B3A] inline-flex items-center gap-1.5"
+                className="min-h-[40px] sm:h-9 px-3 border border-[#E2E7E8] bg-[#F7F8F6] hover:bg-[#E2E7E8]/60 rounded-md text-xs font-semibold text-[#172B3A] inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
+                <RefreshCw className="w-3.5 h-3.5 shrink-0" />
                 <span>Filter</span>
               </button>
 
@@ -429,9 +447,9 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
                 type="button"
                 onClick={handleExportAuditCsv}
                 disabled={logs.length === 0}
-                className="h-9 px-3 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] disabled:opacity-50 rounded-md text-xs font-semibold text-[#172B3A] inline-flex items-center gap-1.5"
+                className="min-h-[40px] sm:h-9 px-3 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] disabled:opacity-50 rounded-md text-xs font-semibold text-[#172B3A] inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
-                <Download className="w-3.5 h-3.5 text-[#B87948]" />
+                <Download className="w-3.5 h-3.5 text-[#B87948] shrink-0" />
                 <span>Export CSV</span>
               </button>
             </div>
@@ -446,24 +464,24 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
             ) : (
               logs.map((l) => (
                 <div key={l.id} className="bg-white border border-[#E2E7E8] rounded-md p-3 space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono-num font-semibold text-[#172B3A]">{l.action}</span>
-                    <span className="font-mono-num text-[#75818A]">{formatDateTime(l.created_at)}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono-num font-semibold text-[#172B3A] break-all min-w-0">{l.action}</span>
+                    <span className="font-mono-num text-[#75818A] shrink-0">{formatDateTime(l.created_at)}</span>
                   </div>
-                  <div className="text-[#536675]">
+                  <div className="text-[#536675] break-words">
                     Actor: <span className="font-mono-num font-semibold text-[#172B3A]">{l.username_snapshot}</span> (
                     {l.user_role_snapshot}) ·{' '}
                     <span className="font-mono-num">
                       {l.entity_type} {l.entity_id ? `#${l.entity_id}` : ''}
                     </span>
                   </div>
-                  {l.context_note && <p className="text-[#202B33] pt-1 border-t border-[#E2E7E8]">{l.context_note}</p>}
+                  {l.context_note && <p className="text-[#202B33] pt-1 border-t border-[#E2E7E8] break-words">{l.context_note}</p>}
                   <button
                     type="button"
                     onClick={() => setInspectedLog(l)}
-                    className="w-full h-9 border border-[#E2E7E8] rounded text-xs font-medium text-[#172B3A] bg-[#F7F8F6] inline-flex items-center justify-center gap-1.5"
+                    className="w-full min-h-[40px] border border-[#E2E7E8] rounded text-xs font-medium text-[#172B3A] bg-[#F7F8F6] inline-flex items-center justify-center gap-1.5"
                   >
-                    <Eye className="w-3.5 h-3.5 text-[#B87948]" />
+                    <Eye className="w-3.5 h-3.5 text-[#B87948] shrink-0" />
                     <span>Inspect Snapshot</span>
                   </button>
                 </div>
@@ -476,7 +494,7 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
             {logs.length === 0 ? (
               <div className="p-5 text-xs text-[#75818A]">No audit log events match the active filter.</div>
             ) : (
-              <table className="w-full text-left border-collapse text-xs">
+              <table className="w-full min-w-[740px] text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] font-semibold text-[#536675]">
                     <th className="py-2.5 px-3">Timestamp</th>
@@ -519,7 +537,7 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
             )}
           </div>
         </div>
-      ) : tab === 'DEMO' && (canResetDemo || canManageDemo) ? (
+      ) : tab === 'DEMO' && demoToolsEnabled && (canResetDemo || canManageDemo) ? (
         <DemoDataPanel
           canManageDemo={canManageDemo}
           canResetDemo={canResetDemo}
@@ -544,7 +562,7 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
           )}
 
           {/* Decision Progress KPI Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
             <div className="bg-white border border-[#E2E7E8] rounded-md p-3">
               <div className="text-xs text-[#75818A]">Total Rules</div>
               <div className="text-xl font-display font-bold font-mono-num text-[#172B3A] mt-0.5">
@@ -569,7 +587,7 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
                 {decisionSummary.approved}
               </div>
             </div>
-            <div className="bg-white border border-[#E2E7E8] rounded-md p-3 col-span-2 sm:col-span-1">
+            <div className="bg-white border border-[#E2E7E8] rounded-md p-3 col-span-2 sm:col-span-2 lg:col-span-1">
               <div className="text-xs text-[#75818A]">Deferred</div>
               <div className="text-xl font-display font-bold font-mono-num text-[#536675] mt-0.5">
                 {decisionSummary.deferred}
@@ -579,88 +597,111 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
 
           {/* Decision Filter Toolbar */}
           <div className="bg-white border border-[#E2E7E8] rounded-md p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2 flex-1">
-              <div className="relative flex-1 min-w-[160px]">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-1 min-w-0">
+              <div className="relative flex-1 min-w-0">
                 <Search className="w-4 h-4 text-[#75818A] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="search"
                   value={decisionSearch}
                   onChange={(e) => setDecisionSearch(e.target.value)}
                   placeholder="Search decision topic, impact, or rule..."
-                  className="w-full h-9 pl-9 pr-3 border border-[#E2E7E8] rounded-md text-xs sm:text-sm"
+                  className="w-full min-h-[40px] sm:h-9 pl-9 pr-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
                 />
               </div>
-              <select
-                aria-label="Filter by status"
-                value={decisionStatusFilter}
-                onChange={(e) => setDecisionStatusFilter(e.target.value as 'ALL' | DecisionStatus)}
-                className="h-9 px-2.5 border border-[#E2E7E8] rounded-md text-xs bg-white text-[#202B33]"
-              >
-                <option value="ALL">All Statuses</option>
-                <option value="PENDING_CONFIRMATION">Pending Confirmation</option>
-                <option value="IN_REVIEW">In Review</option>
-                <option value="APPROVED">Approved</option>
-                <option value="DEFERRED">Deferred</option>
-              </select>
-              <select
-                aria-label="Filter by category"
-                value={decisionCategoryFilter}
-                onChange={(e) => setDecisionCategoryFilter(e.target.value as 'ALL' | DecisionCategory)}
-                className="h-9 px-2.5 border border-[#E2E7E8] rounded-md text-xs bg-white text-[#202B33]"
-              >
-                <option value="ALL">All Categories</option>
-                <option value="COMMERCIAL">Commercial</option>
-                <option value="FINANCIAL">Financial</option>
-                <option value="OPERATIONS">Operations</option>
-                <option value="LEGAL">Legal</option>
-                <option value="TECHNICAL">Technical</option>
-              </select>
+              <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
+                <select
+                  aria-label="Filter by status"
+                  value={decisionStatusFilter}
+                  onChange={(e) => setDecisionStatusFilter(e.target.value as 'ALL' | DecisionStatus)}
+                  className="min-h-[40px] sm:h-9 px-2.5 border border-[#E2E7E8] rounded-md text-base sm:text-xs bg-white text-[#202B33] min-w-0 w-full sm:w-auto"
+                >
+                  <option value="ALL">All Statuses</option>
+                  <option value="PENDING_CONFIRMATION">Pending Confirmation</option>
+                  <option value="IN_REVIEW">In Review</option>
+                  <option value="APPROVED">Approved</option>
+                  <option value="DEFERRED">Deferred</option>
+                </select>
+                <select
+                  aria-label="Filter by category"
+                  value={decisionCategoryFilter}
+                  onChange={(e) => setDecisionCategoryFilter(e.target.value as 'ALL' | DecisionCategory)}
+                  className="min-h-[40px] sm:h-9 px-2.5 border border-[#E2E7E8] rounded-md text-base sm:text-xs bg-white text-[#202B33] min-w-0 w-full sm:w-auto"
+                >
+                  <option value="ALL">All Categories</option>
+                  <option value="COMMERCIAL">Commercial</option>
+                  <option value="FINANCIAL">Financial</option>
+                  <option value="OPERATIONS">Operations</option>
+                  <option value="LEGAL">Legal</option>
+                  <option value="TECHNICAL">Technical</option>
+                </select>
+              </div>
             </div>
             {canManageDecisions && (
               <button
                 type="button"
                 onClick={openCreateDecisionModal}
-                className="h-9 px-3.5 bg-[#172B3A] hover:bg-[#223d52] text-white rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                className="w-full lg:w-auto min-h-[40px] sm:h-9 px-3.5 bg-[#172B3A] hover:bg-[#223d52] text-white rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5 shrink-0" />
                 <span>Log Business Rule</span>
               </button>
             )}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {filteredDecisions.map((d) => (
-              <div key={d.id} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 flex flex-col justify-between gap-2.5">
-                <div className="space-y-1.5">
+          {filteredDecisions.length === 0 ? (
+            <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center space-y-2.5">
+              <p className="text-sm text-[#536675]">
+                {decisions.length === 0
+                  ? 'No governance rules or unresolved business decisions have been logged yet.'
+                  : 'No business decisions match the active filter criteria.'}
+              </p>
+              {decisions.length === 0 && canManageDecisions && (
+                <button
+                  type="button"
+                  onClick={openCreateDecisionModal}
+                  className="min-h-[40px] sm:h-9 px-3.5 bg-[#172B3A] hover:bg-[#223d52] text-white rounded-md text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <span>Log First Business Rule</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {filteredDecisions.map((d) => (
+              <div key={d.id} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 flex flex-col justify-between gap-2.5 min-w-0">
+                <div className="space-y-1.5 min-w-0">
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="text-xs text-[#75818A]">
+                    <div className="min-w-0">
+                      <div className="text-xs text-[#75818A] break-words">
                         {humanizeCode(d.category)} · Owner: {d.owner}
                       </div>
-                      <h4 className="text-sm font-semibold text-[#172B3A] mt-0.5">
+                      <h4 className="text-sm font-semibold text-[#172B3A] mt-0.5 break-words">
                         {String(d.id).padStart(2, '0')}. {d.topic}
                       </h4>
                     </div>
-                    <StatusBadge status={d.status} />
+                    <div className="shrink-0">
+                      <StatusBadge status={d.status} />
+                    </div>
                   </div>
 
-                  <p className="text-xs text-[#536675] leading-relaxed">{d.impact}</p>
+                  <p className="text-xs text-[#536675] leading-relaxed break-words">{d.impact}</p>
 
-                  <div className="text-xs text-[#202B33] bg-[#F7F8F6] border border-[#E2E7E8] rounded p-2">
+                  <div className="text-xs text-[#202B33] bg-[#F7F8F6] border border-[#E2E7E8] rounded p-2 break-words">
                     <span className="font-semibold">Operational Rule / Placeholder: </span>
                     {d.currentPlaceholder}
                   </div>
 
                   {d.proposedResolution && (
-                    <div className="text-xs text-[#172B3A] bg-emerald-50/60 border border-emerald-200 rounded p-2">
+                    <div className="text-xs text-[#172B3A] bg-emerald-50/60 border border-emerald-200 rounded p-2 break-words">
                       <span className="font-semibold">Recorded Resolution: </span>
                       {d.proposedResolution}
                     </div>
                   )}
                 </div>
 
-                <div className="pt-2 border-t border-[#E2E7E8] flex items-center justify-between gap-2 text-[11px] text-[#75818A]">
-                  <span>
+                <div className="pt-2 border-t border-[#E2E7E8] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-[#75818A]">
+                  <span className="break-words">
                     {d.decidedByName
                       ? `Signed off by ${d.decidedByName} · ${formatDateTime(d.decidedAt)}`
                       : d.updatedAt
@@ -671,15 +712,16 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
                     <button
                       type="button"
                       onClick={() => openEditDecisionModal(d)}
-                      className="h-8 px-2.5 border border-[#E2E7E8] hover:border-[#B87948] rounded text-xs font-medium text-[#172B3A] bg-white shrink-0"
+                      className="min-h-[38px] sm:h-8 px-3 border border-[#E2E7E8] hover:border-[#B87948] rounded text-xs font-medium text-[#172B3A] bg-white w-full sm:w-auto shrink-0"
                     >
                       Review / Update
                     </button>
                   )}
                 </div>
-              </div>
-            ))}
-          </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -764,7 +806,7 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
                 <select
                   value={dStatus}
                   onChange={(e) => setDStatus(e.target.value as DecisionStatus)}
-                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
                 >
                   <option value="PENDING_CONFIRMATION">Pending Confirmation</option>
                   <option value="IN_REVIEW">In Review</option>
@@ -777,7 +819,7 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
                 <select
                   value={dCategory}
                   onChange={(e) => setDCategory(e.target.value as DecisionCategory)}
-                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
                 >
                   <option value="COMMERCIAL">Commercial</option>
                   <option value="FINANCIAL">Financial</option>
@@ -794,7 +836,7 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
                 required
                 value={dOwner}
                 onChange={(e) => setDOwner(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
 
@@ -805,7 +847,7 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
                 rows={2}
                 value={dPlaceholder}
                 onChange={(e) => setDPlaceholder(e.target.value)}
-                className="w-full p-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full p-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
 
@@ -817,8 +859,8 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
                 rows={3}
                 value={dResolution}
                 onChange={(e) => setDResolution(e.target.value)}
-                placeholder="Record Harold & Victor's confirmed policy or implementation directive..."
-                className="w-full p-3 border border-[#E2E7E8] rounded-md text-sm"
+                placeholder="Record approved policy or implementation directive..."
+                className="w-full p-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
 
@@ -863,7 +905,7 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
               value={dTopic}
               onChange={(e) => setDTopic(e.target.value)}
               placeholder="e.g. Weekend surcharge rate for Executive SUVs"
-              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm"
+              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -872,7 +914,7 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
               <select
                 value={dCategory}
                 onChange={(e) => setDCategory(e.target.value as DecisionCategory)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 <option value="COMMERCIAL">Commercial</option>
                 <option value="FINANCIAL">Financial</option>
@@ -886,7 +928,7 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
               <select
                 value={dStatus}
                 onChange={(e) => setDStatus(e.target.value as DecisionStatus)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 <option value="PENDING_CONFIRMATION">Pending Confirmation</option>
                 <option value="IN_REVIEW">In Review</option>
@@ -902,7 +944,7 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
               rows={2}
               value={dImpact}
               onChange={(e) => setDImpact(e.target.value)}
-              className="w-full p-3 border border-[#E2E7E8] rounded-md text-sm"
+              className="w-full p-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
             />
           </div>
           <div>
@@ -912,7 +954,7 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
               rows={2}
               value={dPlaceholder}
               onChange={(e) => setDPlaceholder(e.target.value)}
-              className="w-full p-3 border border-[#E2E7E8] rounded-md text-sm"
+              className="w-full p-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
             />
           </div>
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">

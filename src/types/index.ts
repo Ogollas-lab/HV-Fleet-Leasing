@@ -1,4 +1,4 @@
-export type UserRole = 'ADMIN' | 'EMPLOYEE' | 'DEVELOPER';
+export type UserRole = 'ADMIN' | 'EMPLOYEE' | 'PLATFORM_DEVELOPER';
 
 export type PermissionKey =
   | 'view_vehicles'
@@ -20,7 +20,43 @@ export type PermissionKey =
   | 'view_audit_logs'
   | 'manage_decisions'
   | 'manage_demo_data'
-  | 'reset_demo_data';
+  | 'reset_demo_data'
+  | 'manage_platform_access'
+  | 'manage_platform_diagnostics'
+  | 'revoke_user_sessions';
+
+export type OrganisationAccessStatus =
+  | 'ACTIVE'
+  | 'PAYMENT_PENDING'
+  | 'SUSPENDED'
+  | 'REACTIVATION_PENDING'
+  | 'DEACTIVATED';
+
+export type SupportAccessMode = 'READ_ONLY' | 'FULL_TROUBLESHOOTING';
+
+export interface SupportSessionInfo {
+  id: number;
+  mode: SupportAccessMode;
+  reason: string;
+  ticketRef: string | null;
+  grantedAt: string;
+  expiresAt: string;
+}
+
+export interface OrgAccessPublicInfo {
+  organisationName: string;
+  status: OrganisationAccessStatus;
+  notice: string | null;
+  paymentPolicySummary: string | null;
+  agreedAmountKsh: number | null;
+  paymentDueDate: string | null;
+  gracePeriodDays: number;
+  gracePeriodEndsAt: string | null;
+  paymentReference: string | null;
+  supportContactEmail: string | null;
+  supportContactPhone: string | null;
+  updatedAt: string | null;
+}
 
 export type VehicleStatus =
   | 'AVAILABLE'
@@ -42,6 +78,10 @@ export interface AuthUser {
   permissions: PermissionKey[];
   hasCustomPermissions?: boolean;
   isActive: boolean;
+  mustChangePassword?: boolean;
+  mfaEnabled?: boolean;
+  sessionVersion?: number;
+  supportSession?: SupportSessionInfo | null;
 }
 
 export interface VehicleProfitability {

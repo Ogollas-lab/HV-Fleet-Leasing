@@ -77,7 +77,7 @@ async function startServer() {
     );
   }
 
-  // Initialize database (Supabase PostgreSQL via DATABASE_URL, or SQLite fallback) & demonstration seed on startup
+  // Initialize database schema (Supabase PostgreSQL via DATABASE_URL, or SQLite fallback) without auto-seeding demo data
   const db = await initDb();
   const fallbackReason = getDatabaseFallbackReason();
   if (process.env.REQUIRE_POSTGRES === 'true' && db.dialect !== 'postgres') {
@@ -153,7 +153,7 @@ async function startServer() {
       const rawMessage = err instanceof Error ? err.message : 'Internal server error.';
       const safeMessage = status >= 500 ? 'A secure server operation failed. Please try again.' : rawMessage;
       if (status >= 500) {
-        console.error('API Error:', rawMessage);
+        console.error('[INFRA_ERROR] API Exception:', rawMessage);
       }
       res.status(status).json({ error: safeMessage });
       return;
@@ -184,7 +184,8 @@ async function startServer() {
       app.get('/', (_req, res) => {
         res.json({
           status: 'ok',
-          service: 'hv-fleet-leasing-api',
+          service: 'dragonkite-management-system-api',
+          company: 'Dragonkite Kenya Ltd',
           health: '/api/health',
         });
       });
@@ -192,7 +193,7 @@ async function startServer() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`HV Fleet & Leasing server running on http://0.0.0.0:${PORT}`);
+    console.log(`Dragonkite Kenya Ltd (Dragon Kite Management System) server running on http://0.0.0.0:${PORT}`);
   });
 }
 

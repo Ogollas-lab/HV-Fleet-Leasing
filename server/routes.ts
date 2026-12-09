@@ -1,15 +1,26 @@
 import express, { type NextFunction, type RequestHandler, type Response } from 'express';
-import { clearDemonstrationDataOnly, getDatabaseFallbackReason, getDb, seedDemonstrationData } from './db.ts';
+import {
+  clearDemonstrationDataOnly,
+  getDatabaseFallbackReason,
+  getDb,
+  provisionPlatformDeveloperAccount,
+  seedDemonstrationData,
+} from './db.ts';
+import type { AppDatabase } from './db-adapter.ts';
 import {
   PERMISSION_CATALOG,
   ROLE_PERMISSIONS,
+  buildOtpAuthUri,
   checkLoginRateLimit,
   clearAuthCookies,
   clearLoginFailures,
+  generateTemporaryPassword,
+  generateTotpSecret,
   getDocumentStoragePath,
   getSessionCookieFromRequest,
   hasPermission,
   hashPassword,
+  isDemoToolsEnabled,
   parseCookies,
   recordLoginFailure,
   requireAuth,
@@ -19,10 +30,14 @@ import {
   saveValidatedBase64Document,
   setAuthCookies,
   signSessionToken,
+  simulatePasswordVerification,
+  timingSafeEqualStrings,
   validateCsrf,
   validatePermissionList,
+  validateStrongPassword,
   verifyPassword,
   verifySessionToken,
+  verifyTotpCode,
   type RequestWithUser,
 } from './security.ts';
 import {
@@ -32,7 +47,15 @@ import {
   refreshOperationalStatusesAndNotifications,
   writeAuditLog,
 } from './services.ts';
-import type { AuthenticatedUser, UserRole } from './types.ts';
+import type {
+  AuthenticatedUser,
+  OrgAccessPublicInfo,
+  OrganisationAccessStatus,
+  PermissionKey,
+  SupportAccessMode,
+  SupportSessionInfo,
+  UserRole,
+} from './types.ts';
 
 class RouteError extends Error {
   status: number;
@@ -64,10 +87,216 @@ function asyncHandler(
   };
 }
 
+interface OrgAccessControlRow {
+  id: number;
+  organisation_name: string;
+  access_status: OrganisationAccessStatus;
+  billing_status_note: string | null;
+  payment_policy_summary: string | null;
+  agreed_amount_ksh: number | null;
+  payment_due_date: string | null;
+  grace_period_days: number;
+  grace_period_ends_at: string | null;
+  payment_reference: string | null;
+  notice_sent_at: string | null;
+  suspension_reason: string | null;
+  suspended_at: string | null;
+  reactivated_at: string | null;
+  support_contact_email: string | null;
+  support_contact_phone: string | null;
+  updated_by_user_id: number | null;
+  updated_by_username: string | null;
+  updated_at: string | null;
+}
+
+const VALID_ORG_ACCESS_STATUSES: OrganisationAccessStatus[] = [
+  'ACTIVE',
+  'PAYMENT_PENDING',
+  'SUSPENDED',
+  'REACTIVATION_PENDING',
+  'DEACTIVATED',
+];
+
+function isOrgSuspendedStatus(status: OrganisationAccessStatus | string): boolean {
+  return status === 'SUSPENDED' || status === 'REACTIVATION_PENDING' || status === 'DEACTIVATED';
+}
+
+async function getOrgAccessControl(db: AppDatabase): Promise<OrgAccessControlRow> {
+  const row = await db.queryOne<OrgAccessControlRow>('SELECT * FROM organisation_access_control WHERE id = 1');
+  if (row) return row;
+  return {
+    id: 1,
+    organisation_name: 'Dragonkite Kenya Ltd',
+    access_status: 'ACTIVE',
+    billing_status_note: 'Organisation account active and in good standing.',
+    payment_policy_summary: 'Access is governed by agreed platform billing & maintenance terms.',
+    agreed_amount_ksh: null,
+    payment_due_date: null,
+    grace_period_days: 7,
+    grace_period_ends_at: null,
+    payment_reference: null,
+    notice_sent_at: null,
+    suspension_reason: null,
+    suspended_at: null,
+    reactivated_at: null,
+    support_contact_email: process.env.PLATFORM_SUPPORT_EMAIL?.trim() || 'support@dragonkite.platform',
+    support_contact_phone: null,
+    updated_by_user_id: null,
+    updated_by_username: null,
+    updated_at: null,
+  };
+}
+
+function toPublicOrgAccess(row: OrgAccessControlRow): OrgAccessPublicInfo {
+  const notice =
+    row.access_status === 'SUSPENDED' || row.access_status === 'DEACTIVATED'
+      ? row.suspension_reason || row.billing_status_note
+      : row.billing_status_note;
+  return {
+    organisationName: row.organisation_name || 'Dragonkite Kenya Ltd',
+    status: row.access_status,
+    notice: notice || null,
+    paymentPolicySummary: row.payment_policy_summary || null,
+    agreedAmountKsh: row.agreed_amount_ksh !== null ? Number(row.agreed_amount_ksh) : null,
+    paymentDueDate: row.payment_due_date || null,
+    gracePeriodDays: Number(row.grace_period_days ?? 7),
+    gracePeriodEndsAt: row.grace_period_ends_at || null,
+    paymentReference: row.payment_reference || null,
+    supportContactEmail: row.support_contact_email || null,
+    supportContactPhone: row.support_contact_phone || null,
+    updatedAt: row.updated_at || null,
+  };
+}
+
+function hasActiveSupportSession(req: RequestWithUser): boolean {
+  return req.authUser?.role === 'PLATFORM_DEVELOPER' && Boolean(req.supportSession);
+}
+
+function hasSensitiveAccess(req: RequestWithUser): boolean {
+  return req.authUser?.role === 'ADMIN' || hasActiveSupportSession(req);
+}
+
+function assertSupportWritable(req: RequestWithUser, res: Response): boolean {
+  if (req.authUser?.role === 'PLATFORM_DEVELOPER') {
+    if (!req.supportSession) {
+      res.status(403).json({
+        error: 'Platform Developer access to company modules requires an active Support Access Session with a logged reason.',
+        code: 'SUPPORT_ACCESS_REASON_REQUIRED',
+      });
+      return false;
+    }
+    if (req.supportSession.mode !== 'FULL_TROUBLESHOOTING') {
+      res.status(403).json({
+        error: 'Support session is READ_ONLY. Enable FULL_TROUBLESHOOTING mode to perform company data writes.',
+        code: 'SUPPORT_READ_ONLY_MODE',
+      });
+      return false;
+    }
+  }
+  return true;
+}
+
+function requireOperationalAccess(
+  perm: PermissionKey,
+  options?: { write?: boolean; confidential?: boolean }
+): RequestHandler {
+  return asyncHandler(async (req: RequestWithUser, res, next) => {
+    if (!req.authUser) {
+      res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+      return;
+    }
+    if (!req.authUser.isActive) {
+      res.status(403).json({ error: 'Account is deactivated.', code: 'ACCOUNT_DISABLED' });
+      return;
+    }
+
+    if (req.authUser.role === 'PLATFORM_DEVELOPER') {
+      if (!req.supportSession) {
+        res.status(403).json({
+          error: 'Platform Developer access to company operations requires an active Support Access Session with a logged reason.',
+          code: 'SUPPORT_ACCESS_REASON_REQUIRED',
+        });
+        return;
+      }
+      const isWrite = options?.write ?? !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
+      if (isWrite && req.supportSession.mode !== 'FULL_TROUBLESHOOTING') {
+        res.status(403).json({
+          error: 'Support session is READ_ONLY. Enable FULL_TROUBLESHOOTING mode to perform operational writes.',
+          code: 'SUPPORT_READ_ONLY_MODE',
+        });
+        return;
+      }
+      if (options?.confidential && !isWrite) {
+        await writeAuditLog(getDb(), {
+          user: req.authUser,
+          action: 'DEVELOPER_SENSITIVE_DATA_ACCESSED',
+          entityType: 'SUPPORT_SESSION',
+          entityId: req.supportSession.id,
+          contextNote: `Developer accessed confidential endpoint ${req.method} ${req.path} (Reason: ${req.supportSession.reason}).`,
+          ipAddress: req.ip,
+        });
+      }
+      next();
+      return;
+    }
+
+    if (!req.authUser.permissions.includes(perm)) {
+      res.status(403).json({
+        error: `Access denied. Required permission: ${perm}`,
+        code: 'FORBIDDEN',
+      });
+      return;
+    }
+    next();
+  });
+}
+
+function requireStaffManagementAccess(options?: { write?: boolean }): RequestHandler {
+  return asyncHandler(async (req: RequestWithUser, res, next) => {
+    if (!req.authUser) {
+      res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+      return;
+    }
+    if (!req.authUser.isActive) {
+      res.status(403).json({ error: 'Account is deactivated.', code: 'ACCOUNT_DISABLED' });
+      return;
+    }
+
+    if (req.authUser.role === 'PLATFORM_DEVELOPER') {
+      if (!req.supportSession) {
+        res.status(403).json({
+          error: 'Platform Developer access to company staff records requires an active Support Access Session.',
+          code: 'SUPPORT_ACCESS_REASON_REQUIRED',
+        });
+        return;
+      }
+      const isWrite = options?.write ?? !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
+      if (isWrite && req.supportSession.mode !== 'FULL_TROUBLESHOOTING') {
+        res.status(403).json({
+          error: 'Support session is READ_ONLY. Enable FULL_TROUBLESHOOTING mode to modify staff accounts.',
+          code: 'SUPPORT_READ_ONLY_MODE',
+        });
+        return;
+      }
+      next();
+      return;
+    }
+
+    if (req.authUser.role !== 'ADMIN' || !req.authUser.permissions.includes('manage_users')) {
+      res.status(403).json({
+        error: 'Access denied. Staff & Access management requires Administrator privileges.',
+        code: 'FORBIDDEN',
+      });
+      return;
+    }
+    next();
+  });
+}
+
 export function createApiRouter(): express.Router {
   const router = express.Router();
 
-  // Populate req.authUser from signed HttpOnly cookie or Bearer header
+  // Populate req.authUser + supportSession + session_version validation
   router.use(
     asyncHandler(async (req: RequestWithUser, _res, next) => {
       const token = getSessionCookieFromRequest(req);
@@ -82,12 +311,51 @@ export function createApiRouter(): express.Router {
           role: UserRole;
           permissions_override_json: string | null;
           is_active: number;
+          must_change_password: number;
+          session_version: number;
+          mfa_enabled: number;
         }>(
-          'SELECT id, username, full_name, email, role, permissions_override_json, is_active FROM users WHERE id = ?',
+          `
+          SELECT id, username, full_name, email, role, permissions_override_json,
+                 is_active, must_change_password, session_version, mfa_enabled
+          FROM users WHERE id = ?
+          `,
           payload.uid
         );
-        if (row && Number(row.is_active) === 1) {
+        if (row && Number(row.is_active) === 1 && Number(row.session_version) === Number(payload.sv)) {
           const resolved = resolveUserPermissions(row.role, row.permissions_override_json);
+          let supportSession: SupportSessionInfo | null = null;
+          if (row.role === 'PLATFORM_DEVELOPER') {
+            const nowIso = new Date().toISOString();
+            const ssRow = await db.queryOne<{
+              id: number;
+              mode: SupportAccessMode;
+              reason: string;
+              ticket_ref: string | null;
+              granted_at: string;
+              expires_at: string;
+            }>(
+              `
+              SELECT id, mode, reason, ticket_ref, granted_at, expires_at
+              FROM platform_support_sessions
+              WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?
+              ORDER BY id DESC LIMIT 1
+              `,
+              Number(row.id),
+              nowIso
+            );
+            if (ssRow) {
+              supportSession = {
+                id: Number(ssRow.id),
+                mode: ssRow.mode,
+                reason: ssRow.reason,
+                ticketRef: ssRow.ticket_ref,
+                grantedAt: ssRow.granted_at,
+                expiresAt: ssRow.expires_at,
+              };
+            }
+          }
+          req.supportSession = supportSession;
           req.authUser = {
             id: Number(row.id),
             username: row.username,
@@ -97,6 +365,10 @@ export function createApiRouter(): express.Router {
             permissions: resolved.permissions,
             hasCustomPermissions: resolved.hasCustomPermissions,
             isActive: true,
+            mustChangePassword: Number(row.must_change_password) === 1,
+            mfaEnabled: Number(row.mfa_enabled) === 1,
+            sessionVersion: Number(row.session_version),
+            supportSession,
           };
         }
       }
@@ -104,8 +376,53 @@ export function createApiRouter(): express.Router {
     })
   );
 
-  // Validate CSRF token on all state-changing routes (after login/logout exemptions)
+  // Validate CSRF token on all state-changing routes (after login/logout/public-notice exemptions)
   router.use(validateCsrf);
+
+  // Enforce Organisation Suspension & Mandatory First-Login Password Change gates
+  router.use(
+    asyncHandler(async (req: RequestWithUser, res, next) => {
+      const publicPaths = new Set([
+        '/health',
+        '/auth/bootstrap-status',
+        '/auth/login',
+        '/auth/logout',
+        '/auth/setup-admin',
+        '/organisation/submit-payment-notice',
+        '/platform/bootstrap-developer',
+      ]);
+      if (publicPaths.has(req.path)) {
+        next();
+        return;
+      }
+
+      if (req.authUser && req.authUser.role !== 'PLATFORM_DEVELOPER') {
+        const orgAccess = await getOrgAccessControl(getDb());
+        if (isOrgSuspendedStatus(orgAccess.access_status)) {
+          res.status(403).json({
+            error:
+              orgAccess.suspension_reason ||
+              orgAccess.billing_status_note ||
+              'Organisation access for Dragonkite Kenya Ltd is currently suspended pending billing reconciliation.',
+            code: 'ORGANISATION_SUSPENDED',
+            orgAccess: toPublicOrgAccess(orgAccess),
+          });
+          return;
+        }
+      }
+
+      const passwordGateExempt = new Set(['/auth/me', '/auth/change-password', '/auth/logout']);
+      if (req.authUser?.mustChangePassword && !passwordGateExempt.has(req.path)) {
+        res.status(403).json({
+          error: 'You must update your temporary password before accessing the workspace.',
+          code: 'PASSWORD_CHANGE_REQUIRED',
+        });
+        return;
+      }
+
+      next();
+    })
+  );
 
   router.get(
     '/health',
@@ -114,20 +431,175 @@ export function createApiRouter(): express.Router {
       await db.queryOne('SELECT 1 AS ok');
       res.json({
         status: 'ok',
-        service: 'hv-fleet-leasing',
+        service: 'dragonkite-management-system',
+        company: 'Dragonkite Kenya Ltd',
         databaseEngine: db.dialect,
         fallbackFromPostgres: Boolean(getDatabaseFallbackReason()),
       });
     })
   );
 
-  // ---------------- AUTHENTICATION ----------------
+  // ---------------- AUTHENTICATION & FIRST-TIME ADMIN BOOTSTRAP ----------------
+  router.get(
+    '/auth/bootstrap-status',
+    asyncHandler(async (_req, res) => {
+      const db = getDb();
+      const row = await db.queryOne<{ cnt: number }>(
+        "SELECT COUNT(*) as cnt FROM users WHERE role IN ('ADMIN', 'EMPLOYEE')"
+      );
+      const userCount = Number(row?.cnt ?? 0);
+      const orgAccess = await getOrgAccessControl(db);
+      res.json({
+        setupRequired: userCount === 0,
+        requiresSetupToken: Boolean(process.env.INITIAL_ADMIN_SETUP_TOKEN?.trim()),
+        demoToolsEnabled: isDemoToolsEnabled(),
+        environment: process.env.NODE_ENV === 'production' ? 'production' : 'development',
+        orgAccess: toPublicOrgAccess(orgAccess),
+      });
+    })
+  );
+
+  router.post(
+    '/auth/setup-admin',
+    asyncHandler(async (req: RequestWithUser, res) => {
+      const setupRateKey = `setup:${req.ip || 'local'}`;
+      const rateCheck = checkLoginRateLimit(setupRateKey);
+      if (!rateCheck.allowed) {
+        res.status(429).json({
+          error: `Too many setup attempts. Try again in ${rateCheck.retryAfterSec} seconds.`,
+        });
+        return;
+      }
+
+      const expectedToken = process.env.INITIAL_ADMIN_SETUP_TOKEN?.trim() || '';
+      const b = req.body ?? {};
+      if (expectedToken) {
+        const providedToken = typeof b.setupToken === 'string' ? b.setupToken.trim() : '';
+        if (!providedToken || !timingSafeEqualStrings(providedToken, expectedToken)) {
+          recordLoginFailure(setupRateKey);
+          res.status(403).json({
+            error: 'Valid initial administrator setup token is required.',
+            code: 'INVALID_SETUP_TOKEN',
+          });
+          return;
+        }
+      }
+
+      const fullName = typeof b.fullName === 'string' ? b.fullName.trim() : '';
+      const username = typeof b.username === 'string' ? b.username.trim().toLowerCase() : '';
+      const email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '';
+      const password = typeof b.password === 'string' ? b.password : '';
+
+      if (fullName.length < 2) {
+        res.status(400).json({ error: 'Administrator full name must be at least 2 characters.' });
+        return;
+      }
+      if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username)) {
+        res.status(400).json({ error: 'Username must be 3–32 characters using letters, numbers, dots, hyphens, or underscores.' });
+        return;
+      }
+      if (username === 'stevedev') {
+        res.status(400).json({ error: 'That username is reserved for Platform Developer access.' });
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        res.status(400).json({ error: 'A valid work email address is required.' });
+        return;
+      }
+      const passwordError = validateStrongPassword(password);
+      if (passwordError) {
+        res.status(400).json({ error: passwordError });
+        return;
+      }
+
+      const db = getDb();
+      const orgAccess = await getOrgAccessControl(db);
+      if (isOrgSuspendedStatus(orgAccess.access_status)) {
+        res.status(403).json({
+          error: orgAccess.suspension_reason || 'Organisation onboarding is unavailable while access is suspended.',
+          code: 'ORGANISATION_SUSPENDED',
+          orgAccess: toPublicOrgAccess(orgAccess),
+        });
+        return;
+      }
+
+      const createdUser = await db.transaction(async (tx) => {
+        const countRow = await tx.queryOne<{ cnt: number }>(
+          "SELECT COUNT(*) as cnt FROM users WHERE role IN ('ADMIN', 'EMPLOYEE')"
+        );
+        if (Number(countRow?.cnt ?? 0) > 0) {
+          throw new RouteError(403, 'Initial administrator setup has already been completed.');
+        }
+
+        const nowIso = new Date().toISOString();
+        const insertRes = await tx.run(
+          `
+          INSERT INTO users (
+            username, full_name, email, role, permissions_override_json, password_hash,
+            is_active, must_change_password, session_version, last_login_at, updated_at
+          )
+          VALUES (?, ?, ?, 'ADMIN', NULL, ?, 1, 0, 1, ?, ?)
+          `,
+          username,
+          fullName,
+          email,
+          hashPassword(password),
+          nowIso,
+          nowIso
+        );
+
+        const newUserId = Number(insertRes.lastInsertRowid);
+        const resolved = resolveUserPermissions('ADMIN', null);
+        const authUser: AuthenticatedUser = {
+          id: newUserId,
+          username,
+          fullName,
+          email,
+          role: 'ADMIN',
+          permissions: resolved.permissions,
+          hasCustomPermissions: resolved.hasCustomPermissions,
+          isActive: true,
+          mustChangePassword: false,
+          mfaEnabled: false,
+          sessionVersion: 1,
+        };
+
+        await writeAuditLog(tx, {
+          user: authUser,
+          action: 'INITIAL_ADMIN_SETUP',
+          entityType: 'USER',
+          entityId: newUserId,
+          afterObj: { username, email, role: 'ADMIN' },
+          contextNote: 'Completed one-time initial Dragonkite Kenya Ltd Administrator onboarding.',
+          ipAddress: req.ip,
+        });
+
+        return authUser;
+      });
+
+      clearLoginFailures(setupRateKey);
+      const token = signSessionToken(createdUser.id, createdUser.role, 1);
+      const csrfToken = setAuthCookies(req, res, token);
+
+      res.status(201).json({
+        user: createdUser,
+        orgAccess: toPublicOrgAccess(orgAccess),
+        sessionToken: token,
+        csrfToken,
+      });
+    })
+  );
+
   router.post(
     '/auth/login',
     asyncHandler(async (req: RequestWithUser, res) => {
-      const { username, password } = req.body ?? {};
+      const { username, password, portal, mfaCode } = req.body ?? {};
       const cleanUser = typeof username === 'string' ? username.trim().toLowerCase() : '';
       const cleanPass = typeof password === 'string' ? password : '';
+      const cleanPortal =
+        portal === 'EMPLOYEE' || portal === 'ADMIN' || portal === 'PLATFORM_DEVELOPER'
+          ? (portal as UserRole)
+          : undefined;
 
       if (!cleanUser || !cleanPass) {
         res.status(400).json({ error: 'Username and password are required.' });
@@ -153,19 +625,30 @@ export function createApiRouter(): express.Router {
         permissions_override_json: string | null;
         password_hash: string;
         is_active: number;
+        must_change_password: number;
+        session_version: number;
+        mfa_enabled: number;
+        mfa_secret: string | null;
+        locked_until: string | null;
       }>(
-        'SELECT id, username, full_name, email, role, permissions_override_json, password_hash, is_active FROM users WHERE LOWER(username) = ?',
+        `
+        SELECT id, username, full_name, email, role, permissions_override_json, password_hash,
+               is_active, must_change_password, session_version, mfa_enabled, mfa_secret, locked_until
+        FROM users WHERE LOWER(username) = ?
+        `,
         cleanUser
       );
 
-      if (!userRow || !verifyPassword(cleanPass, userRow.password_hash)) {
+      if (!userRow) {
+        simulatePasswordVerification(cleanPass);
         recordLoginFailure(rateKey);
+        console.warn(`[AUTH_FAIL] reason=USER_NOT_FOUND username=${cleanUser} portal=${cleanPortal || 'DIRECT'}`);
         await writeAuditLog(db, {
           usernameSnapshot: cleanUser,
           roleSnapshot: 'UNKNOWN',
           action: 'AUTH_LOGIN_FAILED',
           entityType: 'USER',
-          entityId: userRow?.id ?? null,
+          entityId: null,
           contextNote: 'Invalid credentials submitted.',
           ipAddress: req.ip,
         });
@@ -173,19 +656,154 @@ export function createApiRouter(): express.Router {
         return;
       }
 
+      if (!verifyPassword(cleanPass, userRow.password_hash)) {
+        recordLoginFailure(rateKey);
+        console.warn(`[AUTH_FAIL] reason=INVALID_PASSWORD username=${userRow.username} role=${userRow.role} portal=${cleanPortal || 'DIRECT'}`);
+        await writeAuditLog(db, {
+          usernameSnapshot: userRow.username,
+          roleSnapshot: userRow.role,
+          action: 'AUTH_LOGIN_FAILED',
+          entityType: 'USER',
+          entityId: userRow.id,
+          contextNote: 'Invalid credentials submitted.',
+          ipAddress: req.ip,
+        });
+        res.status(401).json({ error: 'Invalid username or password.' });
+        return;
+      }
+
+      const dbLockUntilMs = userRow.locked_until ? Date.parse(userRow.locked_until) : NaN;
+      if (Number.isFinite(dbLockUntilMs) && dbLockUntilMs > Date.now()) {
+        const retryAfterSec = Math.max(1, Math.ceil((dbLockUntilMs - Date.now()) / 1000));
+        console.warn(`[AUTH_FAIL] reason=ACCOUNT_LOCKED username=${userRow.username} role=${userRow.role}`);
+        res.status(429).json({
+          error: `Account temporarily locked due to repeated failed attempts. Try again in ${retryAfterSec} seconds.`,
+        });
+        return;
+      }
+
+      // Company staff remain isolated to their respective login portal; verified PLATFORM_DEVELOPER may authenticate via Employee, Admin, or Developer portal while preserving PLATFORM_DEVELOPER role
+      if (userRow.role !== 'PLATFORM_DEVELOPER' && cleanPortal && userRow.role !== cleanPortal) {
+        console.warn(`[AUTH_FAIL] reason=PORTAL_MISMATCH username=${userRow.username} role=${userRow.role} portal=${cleanPortal}`);
+        await writeAuditLog(db, {
+          usernameSnapshot: userRow.username,
+          roleSnapshot: userRow.role,
+          action: 'AUTH_PORTAL_MISMATCH',
+          entityType: 'USER',
+          entityId: userRow.id,
+          contextNote: `Blocked login attempt for role ${userRow.role} via ${cleanPortal} portal.`,
+          ipAddress: req.ip,
+        });
+        res.status(403).json({
+          error:
+            userRow.role === 'ADMIN'
+              ? 'Administrator accounts must sign in using the Administrator login card.'
+              : 'Employee accounts must sign in using the Employee login card.',
+          code: 'PORTAL_ROLE_MISMATCH',
+        });
+        return;
+      }
+
       if (Number(userRow.is_active) !== 1) {
+        console.warn(`[AUTH_FAIL] reason=ACCOUNT_DISABLED username=${userRow.username} role=${userRow.role}`);
         res.status(403).json({ error: 'This user account has been deactivated by an Administrator.' });
         return;
       }
 
+      const orgAccess = await getOrgAccessControl(db);
+      if (userRow.role !== 'PLATFORM_DEVELOPER' && isOrgSuspendedStatus(orgAccess.access_status)) {
+        await writeAuditLog(db, {
+          usernameSnapshot: userRow.username,
+          roleSnapshot: userRow.role,
+          action: 'AUTH_BLOCKED_ORG_SUSPENDED',
+          entityType: 'ORGANISATION_ACCESS',
+          entityId: '1',
+          contextNote: `Blocked ${userRow.role} login while organisation access status is ${orgAccess.access_status}.`,
+          ipAddress: req.ip,
+        });
+        res.status(403).json({
+          error:
+            orgAccess.suspension_reason ||
+            orgAccess.billing_status_note ||
+            'Organisation access for Dragonkite Kenya Ltd is currently suspended pending billing reconciliation.',
+          code: 'ORGANISATION_SUSPENDED',
+          orgAccess: toPublicOrgAccess(orgAccess),
+        });
+        return;
+      }
+
+      if (Number(userRow.mfa_enabled) === 1) {
+        const cleanMfa = typeof mfaCode === 'string' ? mfaCode.trim() : '';
+        if (!cleanMfa) {
+          res.status(401).json({
+            error: 'Multi-factor authentication verification code is required.',
+            code: 'MFA_REQUIRED',
+            mfaRequired: true,
+          });
+          return;
+        }
+        if (!verifyTotpCode(userRow.mfa_secret, cleanMfa)) {
+          recordLoginFailure(rateKey);
+          console.warn(`[AUTH_FAIL] reason=MFA_INVALID username=${userRow.username} role=${userRow.role}`);
+          await writeAuditLog(db, {
+            usernameSnapshot: userRow.username,
+            roleSnapshot: userRow.role,
+            action: 'AUTH_MFA_FAILED',
+            entityType: 'USER',
+            entityId: userRow.id,
+            contextNote: 'Invalid 6-digit MFA code.',
+            ipAddress: req.ip,
+          });
+          res.status(401).json({
+            error: 'Invalid 6-digit authentication code.',
+            code: 'MFA_INVALID',
+            mfaRequired: true,
+          });
+          return;
+        }
+      }
+
       clearLoginFailures(rateKey);
+      const nowIso = new Date().toISOString();
       await db.run(
-        'UPDATE users SET last_login_at = ?, failed_login_attempts = 0 WHERE id = ?',
-        new Date().toISOString(),
+        'UPDATE users SET last_login_at = ?, failed_login_attempts = 0, locked_until = NULL WHERE id = ?',
+        nowIso,
         userRow.id
       );
 
+      let supportSession: SupportSessionInfo | null = null;
+      if (userRow.role === 'PLATFORM_DEVELOPER') {
+        const ssRow = await db.queryOne<{
+          id: number;
+          mode: SupportAccessMode;
+          reason: string;
+          ticket_ref: string | null;
+          granted_at: string;
+          expires_at: string;
+        }>(
+          `
+          SELECT id, mode, reason, ticket_ref, granted_at, expires_at
+          FROM platform_support_sessions
+          WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?
+          ORDER BY id DESC LIMIT 1
+          `,
+          Number(userRow.id),
+          nowIso
+        );
+        if (ssRow) {
+          supportSession = {
+            id: Number(ssRow.id),
+            mode: ssRow.mode,
+            reason: ssRow.reason,
+            ticketRef: ssRow.ticket_ref,
+            grantedAt: ssRow.granted_at,
+            expiresAt: ssRow.expires_at,
+          };
+        }
+      }
+
       const resolvedLoginPerms = resolveUserPermissions(userRow.role, userRow.permissions_override_json);
+      const sessionVersion = Number(userRow.session_version || 1);
       const authUser: AuthenticatedUser = {
         id: Number(userRow.id),
         username: userRow.username,
@@ -195,9 +813,13 @@ export function createApiRouter(): express.Router {
         permissions: resolvedLoginPerms.permissions,
         hasCustomPermissions: resolvedLoginPerms.hasCustomPermissions,
         isActive: true,
+        mustChangePassword: Number(userRow.must_change_password) === 1,
+        mfaEnabled: Number(userRow.mfa_enabled) === 1,
+        sessionVersion,
+        supportSession,
       };
 
-      const token = signSessionToken(Number(userRow.id), userRow.role);
+      const token = signSessionToken(Number(userRow.id), userRow.role, sessionVersion);
       const csrfToken = setAuthCookies(req, res, token);
 
       await writeAuditLog(db, {
@@ -205,11 +827,16 @@ export function createApiRouter(): express.Router {
         action: 'AUTH_LOGIN_SUCCESS',
         entityType: 'USER',
         entityId: userRow.id,
-        contextNote: `Signed in as ${userRow.role}.`,
+        contextNote: `Signed in as ${userRow.role} via ${cleanPortal || userRow.role} portal.`,
         ipAddress: req.ip,
       });
 
-      res.json({ user: authUser, sessionToken: token, csrfToken });
+      res.json({
+        user: authUser,
+        orgAccess: toPublicOrgAccess(orgAccess),
+        sessionToken: token,
+        csrfToken,
+      });
     })
   );
 
@@ -232,46 +859,83 @@ export function createApiRouter(): express.Router {
     })
   );
 
-  router.get('/auth/me', (req: RequestWithUser, res) => {
-    if (!req.authUser) {
-      res.status(401).json({ error: 'Not authenticated.' });
-      return;
-    }
-    const cookies = parseCookies(req.headers.cookie);
-    res.json({
-      user: req.authUser,
-      ...(cookies.hv_fleet_csrf ? { csrfToken: cookies.hv_fleet_csrf } : {}),
-    });
-  });
+  router.get(
+    '/auth/me',
+    asyncHandler(async (req: RequestWithUser, res) => {
+      if (!req.authUser) {
+        res.status(401).json({ error: 'Not authenticated.' });
+        return;
+      }
+      const orgAccess = await getOrgAccessControl(getDb());
+      const cookies = parseCookies(req.headers.cookie);
+      res.json({
+        user: req.authUser,
+        orgAccess: toPublicOrgAccess(orgAccess),
+        ...(cookies.hv_fleet_csrf ? { csrfToken: cookies.hv_fleet_csrf } : {}),
+      });
+    })
+  );
 
   router.post(
     '/auth/change-password',
     requireAuth,
     asyncHandler(async (req: RequestWithUser, res) => {
       const { currentPassword, newPassword } = req.body ?? {};
-      if (typeof currentPassword !== 'string' || typeof newPassword !== 'string' || newPassword.length < 8) {
-        res.status(400).json({ error: 'New password must be at least 8 characters.' });
+      if (typeof currentPassword !== 'string' || typeof newPassword !== 'string') {
+        res.status(400).json({ error: 'Current password and new password are required.' });
+        return;
+      }
+      const pwError = validateStrongPassword(newPassword);
+      if (pwError) {
+        res.status(400).json({ error: pwError });
         return;
       }
       const db = getDb();
-      const row = await db.queryOne<{ password_hash: string }>(
-        'SELECT password_hash FROM users WHERE id = ?',
+      const row = await db.queryOne<{ password_hash: string; session_version: number }>(
+        'SELECT password_hash, session_version FROM users WHERE id = ?',
         req.authUser!.id
       );
       if (!row || !verifyPassword(currentPassword, row.password_hash)) {
         res.status(400).json({ error: 'Current password is incorrect.' });
         return;
       }
-      await db.run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(newPassword), req.authUser!.id);
+      if (verifyPassword(newPassword, row.password_hash)) {
+        res.status(400).json({ error: 'New password must be different from your current/temporary password.' });
+        return;
+      }
+
+      const nextVersion = Number(row.session_version || 1) + 1;
+      const nowIso = new Date().toISOString();
+      await db.run(
+        `
+        UPDATE users
+        SET password_hash = ?, must_change_password = 0, session_version = ?, updated_at = ?
+        WHERE id = ?
+        `,
+        hashPassword(newPassword),
+        nextVersion,
+        nowIso,
+        req.authUser!.id
+      );
+
+      const token = signSessionToken(req.authUser!.id, req.authUser!.role, nextVersion);
+      const csrfToken = setAuthCookies(req, res, token);
+
       await writeAuditLog(db, {
         user: req.authUser,
         action: 'AUTH_PASSWORD_CHANGED',
         entityType: 'USER',
         entityId: req.authUser!.id,
-        contextNote: 'Password updated by authenticated user.',
+        contextNote: 'Password updated and prior sessions invalidated.',
         ipAddress: req.ip,
       });
-      res.json({ ok: true });
+
+      res.json({
+        ok: true,
+        user: { ...req.authUser!, mustChangePassword: false, sessionVersion: nextVersion },
+        sessionToken: token,
+        csrfToken,
+      });
     })
   );
 
@@ -377,7 +1041,17 @@ export function createApiRouter(): express.Router {
         recentPaymentsOperational,
       };
 
-      if (user.role === 'ADMIN') {
+      if (hasSensitiveAccess(req)) {
+        if (user.role === 'PLATFORM_DEVELOPER' && req.supportSession) {
+          await writeAuditLog(db, {
+            user,
+            action: 'DEVELOPER_SENSITIVE_DATA_ACCESSED',
+            entityType: 'SUPPORT_SESSION',
+            entityId: req.supportSession.id,
+            contextNote: `Developer viewed financial summary on /dashboard (Reason: ${req.supportSession.reason}).`,
+            ipAddress: req.ip,
+          });
+        }
         const revenueRow = (await db.queryOne<{
           verified_revenue_cents: number;
           unverified_payments_cents: number;
@@ -457,12 +1131,13 @@ export function createApiRouter(): express.Router {
         responsePayload.vehicleProfitability = vehicleProfitability;
       }
 
-      if (user.role === 'DEVELOPER') {
+      if (user.role === 'PLATFORM_DEVELOPER') {
         const auditCount = (await db.queryOne<{ cnt: number }>('SELECT COUNT(*) as cnt FROM audit_logs'))?.cnt ?? 0;
         const openIncidents =
           (await db.queryOne<{ cnt: number }>("SELECT COUNT(*) as cnt FROM incidents WHERE resolution_status != 'RESOLVED'"))?.cnt ?? 0;
         const pendingDecisions =
           (await db.queryOne<{ cnt: number }>("SELECT COUNT(*) as cnt FROM business_decisions WHERE status != 'APPROVED'"))?.cnt ?? 0;
+        const orgAccess = await getOrgAccessControl(db);
         responsePayload.technicalSummary = {
           databaseEngine:
             db.dialect === 'postgres'
@@ -473,6 +1148,7 @@ export function createApiRouter(): express.Router {
           unresolvedDecisionsCount: Number(pendingDecisions),
           rbacEnforced: true,
         };
+        responsePayload.orgAccess = toPublicOrgAccess(orgAccess);
       }
 
       res.json(responsePayload);
@@ -482,7 +1158,7 @@ export function createApiRouter(): express.Router {
   // ---------------- VEHICLES ----------------
   router.get(
     '/vehicles',
-    requirePermission('view_vehicles'),
+    requireOperationalAccess('view_vehicles'),
     asyncHandler(async (req: RequestWithUser, res) => {
       const db = getDb();
       await refreshOperationalStatusesAndNotifications(db);
@@ -510,7 +1186,7 @@ export function createApiRouter(): express.Router {
       query += ' ORDER BY v.id ASC';
 
       const rows = await db.queryAll<Record<string, unknown>>(query, ...params);
-      const isAdmin = req.authUser!.role === 'ADMIN';
+      const isAdmin = hasSensitiveAccess(req);
 
       const enriched = await Promise.all(
         rows.map(async (v) => {
@@ -538,7 +1214,7 @@ export function createApiRouter(): express.Router {
 
   router.get(
     '/vehicles/:id',
-    requirePermission('view_vehicles'),
+    requireOperationalAccess('view_vehicles'),
     asyncHandler(async (req: RequestWithUser, res) => {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -570,7 +1246,7 @@ export function createApiRouter(): express.Router {
         id
       );
 
-      const isAdmin = req.authUser!.role === 'ADMIN';
+      const isAdmin = hasSensitiveAccess(req);
 
       const maintenance = await db.queryAll(
         `
@@ -651,7 +1327,7 @@ export function createApiRouter(): express.Router {
 
   router.post(
     '/vehicles',
-    requirePermission('manage_vehicles'),
+    requireOperationalAccess('manage_vehicles', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const b = req.body ?? {};
       const reg = typeof b.registrationNumber === 'string' ? b.registrationNumber.trim().toUpperCase() : '';
@@ -740,7 +1416,7 @@ export function createApiRouter(): express.Router {
 
   router.patch(
     '/vehicles/:id',
-    requirePermission('manage_vehicles'),
+    requireOperationalAccess('manage_vehicles', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -815,11 +1491,11 @@ export function createApiRouter(): express.Router {
   // ---------------- CLIENTS ----------------
   router.get(
     '/clients',
-    requirePermission('view_clients'),
+    requireOperationalAccess('view_clients'),
     asyncHandler(async (req: RequestWithUser, res) => {
       const db = getDb();
       const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
-      const isAdmin = req.authUser!.role === 'ADMIN';
+      const isAdmin = hasSensitiveAccess(req);
 
       let query = `
         SELECT c.id, c.full_name, c.phone, c.email, c.national_id_or_passport, c.driver_license_no,
@@ -855,7 +1531,7 @@ export function createApiRouter(): express.Router {
 
   router.get(
     '/clients/:id',
-    requirePermission('view_clients'),
+    requireOperationalAccess('view_clients'),
     asyncHandler(async (req: RequestWithUser, res) => {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -863,7 +1539,7 @@ export function createApiRouter(): express.Router {
         return;
       }
       const db = getDb();
-      const isAdmin = req.authUser!.role === 'ADMIN';
+      const isAdmin = hasSensitiveAccess(req);
 
       const client = await db.queryOne(
         `
@@ -931,7 +1607,7 @@ export function createApiRouter(): express.Router {
 
   router.post(
     '/clients',
-    requirePermission('manage_clients'),
+    requireOperationalAccess('manage_clients', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const b = req.body ?? {};
       const fullName = typeof b.fullName === 'string' ? b.fullName.trim() : '';
@@ -961,7 +1637,7 @@ export function createApiRouter(): express.Router {
           licenseNo,
           address || 'Nairobi, Kenya',
           typeof b.internalNotes === 'string' ? b.internalNotes.trim() : null,
-          req.authUser!.role === 'ADMIN' && typeof b.assessmentSummary === 'string' ? b.assessmentSummary.trim() : null
+          hasSensitiveAccess(req) && typeof b.assessmentSummary === 'string' ? b.assessmentSummary.trim() : null
         );
 
         const newId = result.lastInsertRowid;
@@ -987,7 +1663,7 @@ export function createApiRouter(): express.Router {
 
   router.patch(
     '/clients/:id',
-    requirePermission('manage_clients'),
+    requireOperationalAccess('manage_clients', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -1003,7 +1679,7 @@ export function createApiRouter(): express.Router {
 
       const { phone, email, address, internalNotes, assessmentSummary } = req.body ?? {};
       const nextAssessment =
-        req.authUser!.role === 'ADMIN' && typeof assessmentSummary === 'string'
+        hasSensitiveAccess(req) && typeof assessmentSummary === 'string'
           ? assessmentSummary.trim()
           : (existing.assessment_summary as string | null) ?? null;
 
@@ -1035,7 +1711,7 @@ export function createApiRouter(): express.Router {
   // ---------------- BOOKINGS ----------------
   router.get(
     '/bookings',
-    requirePermission('view_bookings'),
+    requireOperationalAccess('view_bookings'),
     asyncHandler(async (_req, res) => {
       const db = getDb();
       const bookings = await db.queryAll(`
@@ -1054,7 +1730,7 @@ export function createApiRouter(): express.Router {
 
   router.post(
     '/bookings',
-    requirePermission('manage_bookings'),
+    requireOperationalAccess('manage_bookings', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const b = req.body ?? {};
       const clientId = Number(b.clientId);
@@ -1142,7 +1818,7 @@ export function createApiRouter(): express.Router {
 
   router.patch(
     '/bookings/:id',
-    requirePermission('manage_bookings'),
+    requireOperationalAccess('manage_bookings', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -1217,7 +1893,7 @@ export function createApiRouter(): express.Router {
   // ---------------- LEASES & COLLECTION / RETURN WORKFLOW ----------------
   router.get(
     '/leases',
-    requirePermission('view_bookings'),
+    requireOperationalAccess('view_bookings'),
     asyncHandler(async (_req, res) => {
       const db = getDb();
       await refreshOperationalStatusesAndNotifications(db);
@@ -1245,7 +1921,7 @@ export function createApiRouter(): express.Router {
 
   router.post(
     '/leases/activate',
-    requirePermission('manage_leases'),
+    requireOperationalAccess('manage_leases', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const b = req.body ?? {};
       const bookingId = b.bookingId ? Number(b.bookingId) : null;
@@ -1386,7 +2062,7 @@ export function createApiRouter(): express.Router {
 
   router.post(
     '/leases/:id/return',
-    requirePermission('manage_leases'),
+    requireOperationalAccess('manage_leases', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -1457,10 +2133,10 @@ export function createApiRouter(): express.Router {
   // ---------------- INSPECTIONS ----------------
   router.get(
     '/inspections',
-    requirePermission('view_vehicles'),
+    requireOperationalAccess('view_vehicles'),
     asyncHandler(async (req: RequestWithUser, res) => {
       const db = getDb();
-      const isAdmin = req.authUser!.role === 'ADMIN';
+      const isAdmin = hasSensitiveAccess(req);
       const rows = await db.queryAll(`
         SELECT i.id, i.vehicle_id, i.lease_id, i.inspection_type, i.mileage_reading,
                i.condition_notes, i.damage_found, i.damage_description, i.inspected_at,
@@ -1479,7 +2155,7 @@ export function createApiRouter(): express.Router {
 
   router.post(
     '/inspections',
-    requirePermission('manage_leases'),
+    requireOperationalAccess('manage_leases', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const b = req.body ?? {};
       const leaseId = b.leaseId ? Number(b.leaseId) : null;
@@ -1629,10 +2305,10 @@ export function createApiRouter(): express.Router {
   // ---------------- INCIDENTS ----------------
   router.get(
     '/incidents',
-    requirePermission('view_vehicles'),
+    requireOperationalAccess('view_vehicles'),
     asyncHandler(async (req: RequestWithUser, res) => {
       const db = getDb();
-      const isAdmin = req.authUser!.role === 'ADMIN';
+      const isAdmin = hasSensitiveAccess(req);
       const incidents = await db.queryAll(`
         SELECT inc.id, inc.vehicle_id, inc.client_id, inc.lease_id, inc.incident_type,
                inc.occurred_at, inc.description, inc.evidence_note, inc.client_liable,
@@ -1651,7 +2327,7 @@ export function createApiRouter(): express.Router {
 
   router.post(
     '/incidents',
-    requirePermission('manage_incidents'),
+    requireOperationalAccess('manage_incidents', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const b = req.body ?? {};
       const vehicleId = Number(b.vehicleId);
@@ -1720,7 +2396,7 @@ export function createApiRouter(): express.Router {
 
   router.patch(
     '/incidents/:id',
-    requirePermission('manage_incidents'),
+    requireOperationalAccess('manage_incidents', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -1749,7 +2425,7 @@ export function createApiRouter(): express.Router {
   // ---------------- PAYMENTS ----------------
   router.get(
     '/payments',
-    requirePermission('record_payments'),
+    requireOperationalAccess('record_payments'),
     asyncHandler(async (_req, res) => {
       const db = getDb();
       const payments = await db.queryAll<Record<string, unknown>>(`
@@ -1787,7 +2463,7 @@ export function createApiRouter(): express.Router {
 
   router.post(
     '/payments',
-    requirePermission('record_payments'),
+    requireOperationalAccess('record_payments', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const b = req.body ?? {};
       const leaseId = Number(b.leaseId);
@@ -1872,7 +2548,7 @@ export function createApiRouter(): express.Router {
 
   router.post(
     '/payments/:id/verify',
-    requirePermission('verify_payments'),
+    requireOperationalAccess('verify_payments', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -1921,7 +2597,7 @@ export function createApiRouter(): express.Router {
 
   router.post(
     '/payments/:id/adjust',
-    requirePermission('verify_payments'),
+    requireOperationalAccess('verify_payments', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -1978,10 +2654,10 @@ export function createApiRouter(): express.Router {
   // ---------------- MAINTENANCE ----------------
   router.get(
     '/maintenance',
-    requirePermission('view_vehicles'),
+    requireOperationalAccess('view_vehicles'),
     asyncHandler(async (req: RequestWithUser, res) => {
       const db = getDb();
-      const isAdmin = req.authUser!.role === 'ADMIN';
+      const isAdmin = hasSensitiveAccess(req);
       const records = await db.queryAll(`
         SELECT m.id, m.vehicle_id, m.record_type, m.title, m.description,
                m.mileage_at_service, m.scheduled_date, m.completed_date, m.status, m.is_demo, m.created_at,
@@ -1997,7 +2673,7 @@ export function createApiRouter(): express.Router {
 
   router.post(
     '/maintenance',
-    requirePermission('manage_maintenance'),
+    requireOperationalAccess('manage_maintenance', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const b = req.body ?? {};
       const vehicleId = Number(b.vehicleId);
@@ -2008,7 +2684,8 @@ export function createApiRouter(): express.Router {
       const description = typeof b.description === 'string' ? b.description.trim() : '';
       const scheduledDate = typeof b.scheduledDate === 'string' ? b.scheduledDate : '';
       const status = ['UPCOMING', 'IN_PROGRESS', 'COMPLETED'].includes(b.status) ? b.status : 'UPCOMING';
-      const costCents = req.authUser!.role === 'ADMIN' ? Math.round(Number(b.costKsh || 0) * 100) : 0;
+      const canSetCost = hasSensitiveAccess(req);
+      const costCents = canSetCost ? Math.round(Number(b.costKsh || 0) * 100) : 0;
 
       if (!Number.isInteger(vehicleId) || vehicleId <= 0 || !title || !scheduledDate || !Number.isFinite(costCents) || costCents < 0) {
         res.status(400).json({ error: 'Vehicle, maintenance title, scheduled date, and valid cost are required.' });
@@ -2057,7 +2734,7 @@ export function createApiRouter(): express.Router {
           await tx.run('UPDATE vehicles SET status = ? WHERE id = ?', nextVStatus, vehicleId);
         }
 
-        if (req.authUser!.role === 'ADMIN' && costCents > 0 && status === 'COMPLETED') {
+        if (canSetCost && costCents > 0 && status === 'COMPLETED') {
           await tx.run(
             `
             INSERT INTO expenses (vehicle_id, category, description, amount_cents, expense_date, reference, recorded_by_user_id, is_demo)
@@ -2091,7 +2768,7 @@ export function createApiRouter(): express.Router {
 
   router.patch(
     '/maintenance/:id',
-    requirePermission('manage_maintenance'),
+    requireOperationalAccess('manage_maintenance', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -2163,16 +2840,20 @@ export function createApiRouter(): express.Router {
       const user = req.authUser!;
       const requestedScope = typeof req.query.scope === 'string' ? req.query.scope : '';
 
-      if (requestedScope === 'OWNER_AGREEMENT' && user.role !== 'ADMIN') {
+      if (user.role === 'PLATFORM_DEVELOPER' && !hasActiveSupportSession(req)) {
         res.status(403).json({
-          error: 'Confidential Business-to-Vehicle-Owner agreements are restricted strictly to Administrators (Harold & Victor).',
-          code: 'FORBIDDEN',
+          error: 'Confidential business & client contracts require an active Support Access Session.',
+          code: 'SUPPORT_ACCESS_REASON_REQUIRED',
         });
         return;
       }
 
-      if (user.role === 'DEVELOPER') {
-        res.status(403).json({ error: 'Confidential business & client contracts require Business Owner or Operations authorization.' });
+      const sensitiveAllowed = hasSensitiveAccess(req);
+      if (requestedScope === 'OWNER_AGREEMENT' && !sensitiveAllowed) {
+        res.status(403).json({
+          error: 'Confidential Business-to-Vehicle-Owner agreements are restricted strictly to Administrators.',
+          code: 'FORBIDDEN',
+        });
         return;
       }
 
@@ -2187,7 +2868,7 @@ export function createApiRouter(): express.Router {
         LEFT JOIN vehicle_owners vo ON vo.id = ct.owner_id
         WHERE 1=1
       `;
-      if (user.role !== 'ADMIN') {
+      if (!sensitiveAllowed) {
         query += " AND ct.contract_scope = 'CLIENT_LEASE'";
       } else if (requestedScope) {
         query +=
@@ -2197,6 +2878,17 @@ export function createApiRouter(): express.Router {
       }
       query += ' ORDER BY ct.created_at DESC';
 
+      if (user.role === 'PLATFORM_DEVELOPER' && req.supportSession) {
+        await writeAuditLog(db, {
+          user,
+          action: 'DEVELOPER_SENSITIVE_DATA_ACCESSED',
+          entityType: 'SUPPORT_SESSION',
+          entityId: req.supportSession.id,
+          contextNote: `Developer accessed contracts list (scope=${requestedScope || 'ALL'}, Reason: ${req.supportSession.reason}).`,
+          ipAddress: req.ip,
+        });
+      }
+
       const contracts = await db.queryAll(query);
       res.json({ contracts });
     })
@@ -2204,11 +2896,11 @@ export function createApiRouter(): express.Router {
 
   router.post(
     '/contracts',
-    requirePermission('manage_leases'),
+    requireOperationalAccess('manage_leases', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const b = req.body ?? {};
       const scope = b.contractScope === 'OWNER_AGREEMENT' ? 'OWNER_AGREEMENT' : 'CLIENT_LEASE';
-      if (scope === 'OWNER_AGREEMENT' && req.authUser!.role !== 'ADMIN') {
+      if (scope === 'OWNER_AGREEMENT' && !hasSensitiveAccess(req)) {
         res.status(403).json({ error: 'Only Administrators can register confidential vehicle-owner contracts.' });
         return;
       }
@@ -2298,6 +2990,14 @@ export function createApiRouter(): express.Router {
         res.status(400).json({ error: 'Invalid contract ID.' });
         return;
       }
+      if (req.authUser!.role === 'PLATFORM_DEVELOPER' && !hasActiveSupportSession(req)) {
+        res.status(403).json({
+          error: 'Contract downloads require an active Support Access Session.',
+          code: 'SUPPORT_ACCESS_REASON_REQUIRED',
+        });
+        return;
+      }
+
       const db = getDb();
       const contract = await db.queryOne<Record<string, unknown>>('SELECT * FROM contracts WHERE id = ?', id);
       if (!contract) {
@@ -2305,21 +3005,16 @@ export function createApiRouter(): express.Router {
         return;
       }
 
-      if (contract.contract_scope === 'OWNER_AGREEMENT' && req.authUser!.role !== 'ADMIN') {
+      if (contract.contract_scope === 'OWNER_AGREEMENT' && !hasSensitiveAccess(req)) {
         await writeAuditLog(db, {
           user: req.authUser,
           action: 'UNAUTHORIZED_DOCUMENT_ACCESS_ATTEMPT',
           entityType: 'CONTRACT',
           entityId: id,
-          contextNote: 'Blocked employee/developer download of confidential owner agreement.',
+          contextNote: 'Blocked unauthorized download of confidential owner agreement.',
           ipAddress: req.ip,
         });
         res.status(403).json({ error: 'Access denied to confidential vehicle-owner contract.' });
-        return;
-      }
-
-      if (req.authUser!.role === 'DEVELOPER') {
-        res.status(403).json({ error: 'Contract downloads require operational or administrator authorization.' });
         return;
       }
 
@@ -2364,10 +3059,10 @@ export function createApiRouter(): express.Router {
     })
   );
 
-  // ---------------- CONFIDENTIAL FINANCE & OWNERSHIP (ADMIN ONLY) ----------------
+  // ---------------- CONFIDENTIAL FINANCE & OWNERSHIP (ADMIN / ACTIVE SUPPORT) ----------------
   router.get(
     '/finance/overview',
-    requirePermission('view_profitability'),
+    requireOperationalAccess('view_profitability', { confidential: true }),
     asyncHandler(async (_req, res) => {
       const db = getDb();
       const owners = await db.queryAll('SELECT * FROM vehicle_owners ORDER BY id ASC');
@@ -2421,7 +3116,7 @@ export function createApiRouter(): express.Router {
 
   router.post(
     '/finance/owners',
-    requirePermission('manage_owner_contracts'),
+    requireOperationalAccess('manage_owner_contracts', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const b = req.body ?? {};
       const ownerName = typeof b.ownerName === 'string' ? b.ownerName.trim() : '';
@@ -2461,7 +3156,7 @@ export function createApiRouter(): express.Router {
 
   router.post(
     '/finance/ownership',
-    requirePermission('manage_owner_contracts'),
+    requireOperationalAccess('manage_owner_contracts', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const b = req.body ?? {};
       const vehicleId = Number(b.vehicleId);
@@ -2561,7 +3256,7 @@ export function createApiRouter(): express.Router {
 
   router.post(
     '/finance/expenses',
-    requirePermission('manage_expenses'),
+    requireOperationalAccess('manage_expenses', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const b = req.body ?? {};
       const vehicleId = b.vehicleId ? Number(b.vehicleId) : null;
@@ -2609,7 +3304,7 @@ export function createApiRouter(): express.Router {
 
   router.post(
     '/finance/expenses/:id/reverse',
-    requirePermission('manage_expenses'),
+    requireOperationalAccess('manage_expenses', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -2645,7 +3340,7 @@ export function createApiRouter(): express.Router {
 
   router.post(
     '/finance/owner-payments',
-    requirePermission('manage_owner_contracts'),
+    requireOperationalAccess('manage_owner_contracts', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const b = req.body ?? {};
       const vehicleId = Number(b.vehicleId);
@@ -2705,7 +3400,7 @@ export function createApiRouter(): express.Router {
 
   router.patch(
     '/finance/owner-payments/:id',
-    requirePermission('manage_owner_contracts'),
+    requireOperationalAccess('manage_owner_contracts', { write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -2767,6 +3462,14 @@ export function createApiRouter(): express.Router {
     asyncHandler(async (req: RequestWithUser, res) => {
       const db = getDb();
       const user = req.authUser!;
+      if (user.role === 'PLATFORM_DEVELOPER' && !hasActiveSupportSession(req)) {
+        res.status(403).json({
+          error: 'Company reports require an active Support Access Session.',
+          code: 'SUPPORT_ACCESS_REASON_REQUIRED',
+        });
+        return;
+      }
+
       const period = typeof req.query.period === 'string' ? req.query.period : 'ALL';
 
       let dateFloor = '1970-01-01';
@@ -2810,9 +3513,20 @@ export function createApiRouter(): express.Router {
         totalIncidentsInPeriod: Number(totalIncidentsInPeriod),
       };
 
-      if (user.role !== 'ADMIN') {
+      if (!hasSensitiveAccess(req)) {
         res.json({ operationalReport, financialReport: null });
         return;
+      }
+
+      if (user.role === 'PLATFORM_DEVELOPER' && req.supportSession) {
+        await writeAuditLog(db, {
+          user,
+          action: 'DEVELOPER_SENSITIVE_DATA_ACCESSED',
+          entityType: 'SUPPORT_SESSION',
+          entityId: req.supportSession.id,
+          contextNote: `Developer viewed financial reports (period=${period}, Reason: ${req.supportSession.reason}).`,
+          ipAddress: req.ip,
+        });
       }
 
       const vehicles = await db.queryAll<{
@@ -2900,7 +3614,7 @@ export function createApiRouter(): express.Router {
     asyncHandler(async (req: RequestWithUser, res) => {
       const db = getDb();
       await refreshOperationalStatusesAndNotifications(db);
-      const role = req.authUser!.role;
+      const roleScope = hasSensitiveAccess(req) ? 'ADMIN' : 'EMPLOYEE';
       const notifications = await db.queryAll(
         `
         SELECT * FROM notifications
@@ -2908,7 +3622,7 @@ export function createApiRouter(): express.Router {
         ORDER BY is_read ASC, created_at DESC
         LIMIT 25
         `,
-        role === 'ADMIN' ? 'ADMIN' : 'EMPLOYEE'
+        roleScope
       );
       res.json({ notifications });
     })
@@ -2923,7 +3637,7 @@ export function createApiRouter(): express.Router {
         res.status(400).json({ error: 'Invalid notification ID.' });
         return;
       }
-      const roleScope = req.authUser!.role === 'ADMIN' ? 'ADMIN' : 'EMPLOYEE';
+      const roleScope = hasSensitiveAccess(req) ? 'ADMIN' : 'EMPLOYEE';
       await getDb().run(
         "UPDATE notifications SET is_read = 1 WHERE id = ? AND (target_role = 'ALL' OR target_role = ?)",
         id,
@@ -2937,7 +3651,7 @@ export function createApiRouter(): express.Router {
     '/notifications/read-all',
     requireAuth,
     asyncHandler(async (req: RequestWithUser, res) => {
-      const roleScope = req.authUser!.role === 'ADMIN' ? 'ADMIN' : 'EMPLOYEE';
+      const roleScope = hasSensitiveAccess(req) ? 'ADMIN' : 'EMPLOYEE';
       await getDb().run(
         "UPDATE notifications SET is_read = 1 WHERE target_role = 'ALL' OR target_role = ?",
         roleScope
@@ -2950,9 +3664,7 @@ export function createApiRouter(): express.Router {
   router.get('/governance/rbac', requireAuth, (req: RequestWithUser, res) => {
     const allowed =
       req.authUser!.role === 'ADMIN' ||
-      req.authUser!.role === 'DEVELOPER' ||
-      hasPermission(req.authUser, 'manage_users') ||
-      hasPermission(req.authUser, 'view_audit_logs');
+      req.authUser!.role === 'PLATFORM_DEVELOPER';
     if (!allowed) {
       res.status(403).json({ error: 'Access denied for RBAC governance overview.', code: 'FORBIDDEN' });
       return;
@@ -2960,12 +3672,14 @@ export function createApiRouter(): express.Router {
     res.json({
       rolePermissions: ROLE_PERMISSIONS,
       permissionCatalog: PERMISSION_CATALOG,
+      demoToolsEnabled: isDemoToolsEnabled(),
     });
   });
 
+  // Company-only user management (strictly excludes PLATFORM_DEVELOPER)
   router.get(
     '/users',
-    requirePermission('manage_users'),
+    requireStaffManagementAccess({ write: false }),
     asyncHandler(async (_req, res) => {
       const rows = await getDb().queryAll<{
         id: number;
@@ -2975,10 +3689,22 @@ export function createApiRouter(): express.Router {
         role: UserRole;
         permissions_override_json: string | null;
         is_active: number;
+        must_change_password: number;
+        session_version: number;
         last_login_at: string | null;
+        updated_at: string | null;
         created_at: string;
+        created_by_name: string | null;
       }>(
-        'SELECT id, username, full_name, email, role, permissions_override_json, is_active, last_login_at, created_at FROM users ORDER BY id ASC'
+        `
+        SELECT u.id, u.username, u.full_name, u.email, u.role, u.permissions_override_json,
+               u.is_active, u.must_change_password, u.session_version, u.last_login_at, u.updated_at, u.created_at,
+               creator.full_name as created_by_name
+        FROM users u
+        LEFT JOIN users creator ON creator.id = u.created_by_user_id
+        WHERE u.role IN ('ADMIN', 'EMPLOYEE')
+        ORDER BY u.id ASC
+        `
       );
       const users = rows.map((r) => {
         const resolved = resolveUserPermissions(r.role, r.permissions_override_json);
@@ -2989,8 +3715,12 @@ export function createApiRouter(): express.Router {
           email: r.email,
           role: r.role,
           is_active: Number(r.is_active),
+          must_change_password: Number(r.must_change_password) === 1,
+          session_version: Number(r.session_version || 1),
           last_login_at: r.last_login_at,
+          updated_at: r.updated_at,
           created_at: r.created_at,
+          created_by_name: r.created_by_name,
           effectivePermissions: resolved.permissions,
           hasCustomPermissions: resolved.hasCustomPermissions,
         };
@@ -3001,11 +3731,43 @@ export function createApiRouter(): express.Router {
 
   router.post(
     '/users',
-    requirePermission('manage_users'),
+    requireStaffManagementAccess({ write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
-      const { username, fullName, email, role, password, permissions } = req.body ?? {};
-      if (!username || !fullName || !email || !['ADMIN', 'EMPLOYEE', 'DEVELOPER'].includes(role) || !password || String(password).length < 8) {
-        res.status(400).json({ error: 'Valid username, full name, email, role, and password (min 8 chars) are required.' });
+      const { username, fullName, email, role, password, permissions, generateTemporaryPassword: genTemp } =
+        req.body ?? {};
+      const cleanUsername = typeof username === 'string' ? username.trim().toLowerCase() : '';
+      const cleanFullName = typeof fullName === 'string' ? fullName.trim() : '';
+      const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+
+      if (role === 'PLATFORM_DEVELOPER' || cleanUsername === 'stevedev') {
+        res.status(403).json({
+          error: 'Platform Developer accounts cannot be created or managed from company staff administration.',
+          code: 'FORBIDDEN',
+        });
+        return;
+      }
+
+      if (!cleanUsername || !/^[a-zA-Z0-9._-]{3,32}$/.test(cleanUsername)) {
+        res.status(400).json({ error: 'Username must be 3–32 characters (letters, numbers, dots, hyphens, underscores).' });
+        return;
+      }
+      if (cleanFullName.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || !['ADMIN', 'EMPLOYEE'].includes(role)) {
+        res.status(400).json({ error: 'Valid full name, email, and company role (EMPLOYEE or ADMIN) are required.' });
+        return;
+      }
+
+      let generatedTempPassword: string | undefined;
+      let effectivePassword = typeof password === 'string' ? password : '';
+      if (genTemp === true || !effectivePassword) {
+        if (genTemp === true) {
+          generatedTempPassword = generateTemporaryPassword();
+          effectivePassword = generatedTempPassword;
+        }
+      }
+
+      const pwError = validateStrongPassword(effectivePassword);
+      if (pwError) {
+        res.status(400).json({ error: pwError });
         return;
       }
 
@@ -3020,18 +3782,37 @@ export function createApiRouter(): express.Router {
       }
 
       const db = getDb();
+      const existingDup = await db.queryOne<{ username: string; email: string }>(
+        'SELECT username, email FROM users WHERE LOWER(username) = ? OR LOWER(email) = ? LIMIT 1',
+        cleanUsername,
+        cleanEmail
+      );
+      if (existingDup) {
+        const dupMsg =
+          existingDup.username.toLowerCase() === cleanUsername
+            ? 'Username already exists.'
+            : 'Email address is already registered to another staff account.';
+        res.status(409).json({ error: dupMsg });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
       try {
         const result = await db.run(
           `
-          INSERT INTO users (username, full_name, email, role, permissions_override_json, password_hash, is_active)
-          VALUES (?, ?, ?, ?, ?, ?, 1)
+          INSERT INTO users (
+            username, full_name, email, role, permissions_override_json, password_hash,
+            is_active, must_change_password, session_version, created_by_user_id, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, 1, 1, 1, ?, ?)
           `,
-          String(username).trim().toLowerCase(),
-          String(fullName).trim(),
-          String(email).trim(),
+          cleanUsername,
+          cleanFullName,
+          cleanEmail,
           role,
           overrideJson,
-          hashPassword(String(password))
+          hashPassword(effectivePassword),
+          req.authUser!.id,
+          nowIso
         );
 
         await writeAuditLog(db, {
@@ -3039,11 +3820,26 @@ export function createApiRouter(): express.Router {
           action: 'USER_CREATED',
           entityType: 'USER',
           entityId: result.lastInsertRowid,
-          afterObj: { username: String(username).trim().toLowerCase(), role, hasCustomPermissions: overrideJson !== null },
+          afterObj: {
+            username: cleanUsername,
+            fullName: cleanFullName,
+            email: cleanEmail,
+            role,
+            isActive: true,
+            hasCustomPermissions: overrideJson !== null,
+            mustChangePassword: true,
+            actingAdmin: req.authUser!.username,
+            outcome: 'SUCCESS',
+          },
+          contextNote: `Created company ${role} account @${cleanUsername} with temporary onboarding password.`,
           ipAddress: req.ip,
         });
 
-        res.status(201).json({ id: result.lastInsertRowid });
+        res.status(201).json({
+          id: result.lastInsertRowid,
+          mustChangePassword: true,
+          ...(generatedTempPassword ? { temporaryPassword: generatedTempPassword } : {}),
+        });
       } catch (err) {
         res.status(409).json({
           error: isUniqueConstraintError(err) ? 'Username or email already exists.' : 'Failed to create user.',
@@ -3054,7 +3850,7 @@ export function createApiRouter(): express.Router {
 
   router.patch(
     '/users/:id',
-    requirePermission('manage_users'),
+    requireStaffManagementAccess({ write: true }),
     asyncHandler(async (req: RequestWithUser, res) => {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -3071,10 +3867,18 @@ export function createApiRouter(): express.Router {
         role: UserRole;
         permissions_override_json: string | null;
         is_active: number;
-      }>('SELECT id, username, full_name, email, role, permissions_override_json, is_active FROM users WHERE id = ?', id);
+        session_version: number;
+      }>('SELECT id, username, full_name, email, role, permissions_override_json, is_active, session_version FROM users WHERE id = ?', id);
 
       if (!existing) {
         res.status(404).json({ error: 'User not found.' });
+        return;
+      }
+      if (existing.role === 'PLATFORM_DEVELOPER' || role === 'PLATFORM_DEVELOPER') {
+        res.status(403).json({
+          error: 'Platform Developer accounts cannot be modified through company user management.',
+          code: 'FORBIDDEN',
+        });
         return;
       }
       if (id === req.authUser!.id && isActive === false) {
@@ -3085,11 +3889,48 @@ export function createApiRouter(): express.Router {
         res.status(400).json({ error: 'You cannot downgrade your own active Administrator role.' });
         return;
       }
+      if (role !== undefined && !['ADMIN', 'EMPLOYEE'].includes(role)) {
+        res.status(400).json({ error: 'Invalid role selected. Allowed company roles: EMPLOYEE or ADMIN.' });
+        return;
+      }
 
-      const nextRole: UserRole = ['ADMIN', 'EMPLOYEE', 'DEVELOPER'].includes(role) ? role : existing.role;
+      const nextRole: UserRole = ['ADMIN', 'EMPLOYEE'].includes(role) ? role : existing.role;
       const nextActive = typeof isActive === 'boolean' ? (isActive ? 1 : 0) : Number(existing.is_active);
-      const nextFullName = typeof fullName === 'string' && fullName.trim() ? fullName.trim() : existing.full_name;
-      const nextEmail = typeof email === 'string' && email.trim() ? email.trim() : existing.email;
+      const nextFullName = typeof fullName === 'string' ? fullName.trim() : existing.full_name;
+      const nextEmail = typeof email === 'string' ? email.trim().toLowerCase() : existing.email;
+
+      if (nextFullName.length < 2) {
+        res.status(400).json({ error: 'Full name must be at least 2 characters.' });
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+        res.status(400).json({ error: 'A valid work email address is required.' });
+        return;
+      }
+
+      const emailConflict = await db.queryOne<{ id: number }>(
+        'SELECT id FROM users WHERE LOWER(email) = ? AND id != ? LIMIT 1',
+        nextEmail,
+        id
+      );
+      if (emailConflict) {
+        res.status(409).json({ error: 'Email address is already registered to another staff account.' });
+        return;
+      }
+
+      if (existing.role === 'ADMIN' && Number(existing.is_active) === 1 && (nextRole !== 'ADMIN' || nextActive !== 1)) {
+        const otherActiveAdmins = await db.queryOne<{ cnt: number }>(
+          "SELECT COUNT(*) AS cnt FROM users WHERE role = 'ADMIN' AND is_active = 1 AND id != ?",
+          id
+        );
+        if (Number(otherActiveAdmins?.cnt ?? 0) === 0) {
+          res.status(400).json({
+            error: 'Cannot deactivate or downgrade the last active Administrator account. Assign another active Administrator first.',
+            code: 'LAST_ACTIVE_ADMIN_PROTECTED',
+          });
+          return;
+        }
+      }
 
       let nextOverrideJson = existing.permissions_override_json;
       if (permissions === null) {
@@ -3107,18 +3948,31 @@ export function createApiRouter(): express.Router {
         nextOverrideJson = JSON.stringify(validPerms);
       }
 
-      if (newPassword !== undefined && newPassword !== '') {
-        if (typeof newPassword !== 'string' || newPassword.length < 8) {
-          res.status(400).json({ error: 'Reset password must be at least 8 characters.' });
+      const hasNewPassword = typeof newPassword === 'string' && newPassword.length > 0;
+      if (hasNewPassword) {
+        const pwError = validateStrongPassword(newPassword);
+        if (pwError) {
+          res.status(400).json({ error: pwError });
           return;
         }
       }
+
+      const shouldBumpSessionVersion =
+        hasNewPassword ||
+        nextActive !== Number(existing.is_active) ||
+        nextRole !== existing.role ||
+        nextOverrideJson !== existing.permissions_override_json;
+      const nextSessionVersion = shouldBumpSessionVersion
+        ? Number(existing.session_version || 1) + 1
+        : Number(existing.session_version || 1);
+      const nowIso = new Date().toISOString();
 
       try {
         await db.run(
           `
           UPDATE users
-          SET role = ?, is_active = ?, full_name = ?, email = ?, permissions_override_json = ?
+          SET role = ?, is_active = ?, full_name = ?, email = ?, permissions_override_json = ?,
+              session_version = ?, updated_at = ?
           WHERE id = ?
           `,
           nextRole,
@@ -3126,22 +3980,57 @@ export function createApiRouter(): express.Router {
           nextFullName,
           nextEmail,
           nextOverrideJson,
+          nextSessionVersion,
+          nowIso,
           id
         );
 
-        if (typeof newPassword === 'string' && newPassword.length >= 8) {
-          await db.run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(newPassword), id);
+        if (hasNewPassword) {
+          await db.run(
+            'UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?',
+            hashPassword(newPassword),
+            id
+          );
         }
 
         const prevResolved = resolveUserPermissions(existing.role, existing.permissions_override_json);
         const nextResolved = resolveUserPermissions(nextRole, nextOverrideJson);
 
+        const statusChangedOnly =
+          nextActive !== Number(existing.is_active) &&
+          nextRole === existing.role &&
+          nextOverrideJson === existing.permissions_override_json &&
+          !hasNewPassword;
+        const roleChangedOnly =
+          nextRole !== existing.role &&
+          nextActive === Number(existing.is_active) &&
+          !hasNewPassword;
+
+        const auditAction = statusChangedOnly
+          ? nextActive === 0
+            ? 'USER_DEACTIVATED'
+            : 'USER_REACTIVATED'
+          : roleChangedOnly
+          ? 'USER_ROLE_CHANGED'
+          : 'USER_PERMISSIONS_UPDATED';
+
+        const contextNote = statusChangedOnly
+          ? `${nextActive === 0 ? 'Deactivated' : 'Reactivated'} staff account @${existing.username}${
+              nextActive === 0 ? ' and revoked all active sessions' : ''
+            }.`
+          : roleChangedOnly
+          ? `Changed role for @${existing.username} from ${existing.role} to ${nextRole} and refreshed sessions.`
+          : hasNewPassword
+          ? `Updated role/permissions and reset password for @${existing.username}.`
+          : `Updated role/permissions for @${existing.username}.`;
+
         await writeAuditLog(db, {
           user: req.authUser,
-          action: 'USER_PERMISSIONS_UPDATED',
+          action: auditAction,
           entityType: 'USER',
           entityId: id,
           beforeObj: {
+            username: existing.username,
             role: existing.role,
             isActive: Number(existing.is_active) === 1,
             fullName: existing.full_name,
@@ -3150,18 +4039,19 @@ export function createApiRouter(): express.Router {
             hasCustomPermissions: prevResolved.hasCustomPermissions,
           },
           afterObj: {
+            username: existing.username,
             role: nextRole,
             isActive: nextActive === 1,
             fullName: nextFullName,
             email: nextEmail,
             permissionsCount: nextResolved.permissions.length,
             hasCustomPermissions: nextResolved.hasCustomPermissions,
-            passwordReset: Boolean(typeof newPassword === 'string' && newPassword.length >= 8),
+            passwordReset: hasNewPassword,
+            sessionsRevoked: shouldBumpSessionVersion,
+            actingAdmin: req.authUser!.username,
+            outcome: 'SUCCESS',
           },
-          contextNote:
-            typeof newPassword === 'string' && newPassword.length >= 8
-              ? `Updated role/permissions and reset password for @${existing.username}.`
-              : `Updated role/permissions for @${existing.username}.`,
+          contextNote,
           ipAddress: req.ip,
         });
         res.json({ ok: true });
@@ -3170,6 +4060,138 @@ export function createApiRouter(): express.Router {
           error: isUniqueConstraintError(err) ? 'Username or email already exists.' : 'Failed to update user.',
         });
       }
+    })
+  );
+
+  router.post(
+    '/users/:id/reset-password',
+    requireStaffManagementAccess({ write: true }),
+    asyncHandler(async (req: RequestWithUser, res) => {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        res.status(400).json({ error: 'Invalid user ID.' });
+        return;
+      }
+      const db = getDb();
+      const target = await db.queryOne<{ id: number; username: string; role: UserRole; session_version: number }>(
+        'SELECT id, username, role, session_version FROM users WHERE id = ?',
+        id
+      );
+      if (!target) {
+        res.status(404).json({ error: 'User not found.' });
+        return;
+      }
+      if (target.role === 'PLATFORM_DEVELOPER') {
+        res.status(403).json({ error: 'Platform Developer accounts cannot be modified here.', code: 'FORBIDDEN' });
+        return;
+      }
+
+      const b = req.body ?? {};
+      let generatedTempPassword: string | undefined;
+      let nextPassword = typeof b.newPassword === 'string' ? b.newPassword : '';
+      if (b.generateTemporaryPassword === true || !nextPassword) {
+        generatedTempPassword = generateTemporaryPassword();
+        nextPassword = generatedTempPassword;
+      }
+
+      const pwError = validateStrongPassword(nextPassword);
+      if (pwError) {
+        res.status(400).json({ error: pwError });
+        return;
+      }
+
+      const nextVersion = Number(target.session_version || 1) + 1;
+      await db.run(
+        `
+        UPDATE users
+        SET password_hash = ?, must_change_password = 1, session_version = ?, updated_at = ?
+        WHERE id = ?
+        `,
+        hashPassword(nextPassword),
+        nextVersion,
+        new Date().toISOString(),
+        id
+      );
+
+      await writeAuditLog(db, {
+        user: req.authUser,
+        action: 'USER_PASSWORD_RESET',
+        entityType: 'USER',
+        entityId: id,
+        beforeObj: {
+          username: target.username,
+          role: target.role,
+          sessionVersion: Number(target.session_version || 1),
+        },
+        afterObj: {
+          username: target.username,
+          role: target.role,
+          mustChangePassword: true,
+          sessionVersion: nextVersion,
+          sessionsRevoked: true,
+          actingAdmin: req.authUser!.username,
+          outcome: 'SUCCESS',
+        },
+        contextNote: `Administrator reset password for @${target.username} and invalidated active sessions (must change on next sign-in).`,
+        ipAddress: req.ip,
+      });
+
+      res.json({
+        ok: true,
+        mustChangePassword: true,
+        ...(generatedTempPassword ? { temporaryPassword: generatedTempPassword } : {}),
+      });
+    })
+  );
+
+  router.post(
+    '/users/:id/revoke-sessions',
+    requireStaffManagementAccess({ write: true }),
+    asyncHandler(async (req: RequestWithUser, res) => {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        res.status(400).json({ error: 'Invalid user ID.' });
+        return;
+      }
+      const db = getDb();
+      const target = await db.queryOne<{ id: number; username: string; role: UserRole; session_version: number }>(
+        'SELECT id, username, role, session_version FROM users WHERE id = ?',
+        id
+      );
+      if (!target) {
+        res.status(404).json({ error: 'User not found.' });
+        return;
+      }
+      if (target.role === 'PLATFORM_DEVELOPER') {
+        res.status(403).json({ error: 'Platform Developer sessions are isolated from company user management.', code: 'FORBIDDEN' });
+        return;
+      }
+      if (id === req.authUser!.id) {
+        res.status(400).json({ error: 'Use Sign Out to terminate your own current session.' });
+        return;
+      }
+
+      await db.run(
+        'UPDATE users SET session_version = session_version + 1, updated_at = ? WHERE id = ?',
+        new Date().toISOString(),
+        id
+      );
+
+      await writeAuditLog(db, {
+        user: req.authUser,
+        action: 'USER_SESSIONS_REVOKED',
+        entityType: 'USER',
+        entityId: id,
+        afterObj: {
+          username: target.username,
+          actingAdmin: req.authUser!.username,
+          outcome: 'SUCCESS',
+        },
+        contextNote: `Administrator force-revoked all active sessions for @${target.username}.`,
+        ipAddress: req.ip,
+      });
+
+      res.json({ ok: true });
     })
   );
 
@@ -3285,7 +4307,7 @@ export function createApiRouter(): express.Router {
       const impact = typeof b.impact === 'string' ? b.impact.trim() : '';
       const currentPlaceholder = typeof b.currentPlaceholder === 'string' ? b.currentPlaceholder.trim() : '';
       const proposedResolution = typeof b.proposedResolution === 'string' ? b.proposedResolution.trim() : null;
-      const owner = typeof b.owner === 'string' && b.owner.trim() ? b.owner.trim() : 'Harold & Victor';
+      const owner = typeof b.owner === 'string' && b.owner.trim() ? b.owner.trim() : 'Administrators';
       const status = ['PENDING_CONFIRMATION', 'IN_REVIEW', 'APPROVED', 'DEFERRED'].includes(b.status)
         ? b.status
         : 'PENDING_CONFIRMATION';
@@ -3421,7 +4443,18 @@ export function createApiRouter(): express.Router {
     })
   );
 
-  // ---------------- DEMONSTRATION DATA MANAGEMENT ----------------
+  // ---------------- DEMONSTRATION DATA MANAGEMENT (NON-PRODUCTION ONLY WHEN ENABLED) ----------------
+  router.use('/demo', (_req, res, next) => {
+    if (!isDemoToolsEnabled()) {
+      res.status(403).json({
+        error: 'Demonstration tools are disabled in this environment.',
+        code: 'DEMO_TOOLS_DISABLED',
+      });
+      return;
+    }
+    next();
+  });
+
   router.get(
     '/demo/overview',
     requirePermission('reset_demo_data'),
@@ -4144,7 +5177,7 @@ export function createApiRouter(): express.Router {
 
   router.get(
     '/system/technical',
-    requireRole(['ADMIN', 'DEVELOPER']),
+    requireRole(['ADMIN', 'PLATFORM_DEVELOPER']),
     asyncHandler(async (_req, res) => {
       const db = getDb();
       const counts = {
@@ -4167,18 +5200,25 @@ export function createApiRouter(): express.Router {
     '/system/reset-demo',
     requirePermission('reset_demo_data'),
     asyncHandler(async (req: RequestWithUser, res) => {
+      if (!isDemoToolsEnabled()) {
+        res.status(403).json({
+          error: 'Demonstration dataset reset is disabled in this environment.',
+          code: 'DEMO_TOOLS_DISABLED',
+        });
+        return;
+      }
       const db = getDb();
       const actingUser = req.authUser!;
       await seedDemonstrationData(db, true);
 
-      const refreshed = await db.queryOne<{ id: number; role: UserRole }>(
-        'SELECT id, role FROM users WHERE username = ?',
+      const refreshed = await db.queryOne<{ id: number; role: UserRole; session_version: number }>(
+        'SELECT id, role, session_version FROM users WHERE username = ?',
         actingUser.username
       );
       let newToken: string | undefined;
       let newCsrfToken: string | undefined;
       if (refreshed) {
-        newToken = signSessionToken(Number(refreshed.id), refreshed.role);
+        newToken = signSessionToken(Number(refreshed.id), refreshed.role, Number(refreshed.session_version || 1));
         newCsrfToken = setAuthCookies(req, res, newToken);
       }
 
@@ -4198,6 +5238,652 @@ export function createApiRouter(): express.Router {
         ...(newToken ? { sessionToken: newToken } : {}),
         ...(newCsrfToken ? { csrfToken: newCsrfToken } : {}),
       });
+    })
+  );
+
+  // ---------------- ORGANISATION ACCESS & DEVELOPER SUPER ACCESS ----------------
+  router.get(
+    '/organisation/access-status',
+    requireAuth,
+    asyncHandler(async (req: RequestWithUser, res) => {
+      const orgAccess = await getOrgAccessControl(getDb());
+      res.json({
+        orgAccess: toPublicOrgAccess(orgAccess),
+        ...(req.authUser!.role === 'ADMIN' || req.authUser!.role === 'PLATFORM_DEVELOPER'
+          ? { details: orgAccess }
+          : {}),
+      });
+    })
+  );
+
+  router.post(
+    '/organisation/submit-payment-notice',
+    asyncHandler(async (req: RequestWithUser, res) => {
+      const { username, password, paymentReference, note } = req.body ?? {};
+      const cleanUser = typeof username === 'string' ? username.trim().toLowerCase() : '';
+      const cleanPass = typeof password === 'string' ? password : '';
+      const cleanRef = typeof paymentReference === 'string' ? paymentReference.trim().toUpperCase() : '';
+      const cleanNote = typeof note === 'string' ? note.trim() : '';
+
+      if (!cleanUser || !cleanPass || cleanRef.length < 4) {
+        res.status(400).json({
+          error: 'Administrator username, password, and a valid payment reference (min 4 characters) are required.',
+        });
+        return;
+      }
+
+      const rateKey = `paynotice:${req.ip || 'local'}:${cleanUser}`;
+      const rateCheck = checkLoginRateLimit(rateKey);
+      if (!rateCheck.allowed) {
+        res.status(429).json({
+          error: `Too many verification attempts. Try again in ${rateCheck.retryAfterSec} seconds.`,
+        });
+        return;
+      }
+
+      const db = getDb();
+      const adminRow = await db.queryOne<{
+        id: number;
+        username: string;
+        role: UserRole;
+        password_hash: string;
+        is_active: number;
+      }>(
+        'SELECT id, username, role, password_hash, is_active FROM users WHERE LOWER(username) = ?',
+        cleanUser
+      );
+
+      if (!adminRow || adminRow.role !== 'ADMIN' || Number(adminRow.is_active) !== 1 || !verifyPassword(cleanPass, adminRow.password_hash)) {
+        recordLoginFailure(rateKey);
+        res.status(401).json({ error: 'Valid Dragonkite Administrator credentials are required to submit a payment confirmation.' });
+        return;
+      }
+
+      clearLoginFailures(rateKey);
+      const nowIso = new Date().toISOString();
+      const current = await getOrgAccessControl(db);
+      const nextStatus: OrganisationAccessStatus =
+        current.access_status === 'SUSPENDED' ? 'REACTIVATION_PENDING' : current.access_status;
+
+      await db.transaction(async (tx) => {
+        await tx.run(
+          `
+          UPDATE organisation_access_control
+          SET access_status = ?,
+              payment_reference = ?,
+              billing_status_note = ?,
+              notice_sent_at = COALESCE(notice_sent_at, ?),
+              updated_by_user_id = ?,
+              updated_by_username = ?,
+              updated_at = ?
+          WHERE id = 1
+          `,
+          nextStatus,
+          cleanRef,
+          cleanNote
+            ? `Payment notice submitted (${cleanRef}): ${cleanNote}`
+            : `Payment confirmation reference ${cleanRef} submitted by Administrator @${adminRow.username}.`,
+          nowIso,
+          adminRow.id,
+          adminRow.username,
+          nowIso
+        );
+
+        await tx.run(
+          `
+          INSERT INTO organisation_access_history (
+            previous_status, new_status, reason, billing_note, payment_reference,
+            changed_by_user_id, changed_by_username, changed_by_role, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `,
+          current.access_status,
+          nextStatus,
+          `Administrator @${adminRow.username} submitted billing payment reference ${cleanRef}.`,
+          cleanNote || null,
+          cleanRef,
+          adminRow.id,
+          adminRow.username,
+          'ADMIN',
+          nowIso
+        );
+
+        await writeAuditLog(tx, {
+          user: {
+            id: Number(adminRow.id),
+            username: adminRow.username,
+            fullName: adminRow.username,
+            email: '',
+            role: 'ADMIN',
+            permissions: [],
+            isActive: true,
+          },
+          action: 'ORGANISATION_PAYMENT_NOTICE_SUBMITTED',
+          entityType: 'ORGANISATION_ACCESS',
+          entityId: '1',
+          beforeObj: { status: current.access_status },
+          afterObj: { status: nextStatus, paymentReference: cleanRef },
+          contextNote: cleanNote || 'Admin submitted payment confirmation reference for developer verification.',
+          ipAddress: req.ip,
+        });
+      });
+
+      const updated = await getOrgAccessControl(db);
+      res.json({ ok: true, orgAccess: toPublicOrgAccess(updated) });
+    })
+  );
+
+  // One-time env-token-protected API provisioner for SteveDev (when PLATFORM_DEVELOPER_PROVISION_TOKEN is configured)
+  router.post(
+    '/platform/bootstrap-developer',
+    asyncHandler(async (req: RequestWithUser, res) => {
+      const configuredToken = process.env.PLATFORM_DEVELOPER_PROVISION_TOKEN?.trim() || '';
+      if (!configuredToken) {
+        res.status(403).json({
+          error: 'Remote developer bootstrap is disabled unless PLATFORM_DEVELOPER_PROVISION_TOKEN is configured on the server.',
+          code: 'PROVISION_DISABLED',
+        });
+        return;
+      }
+
+      const b = req.body ?? {};
+      const providedToken = typeof b.provisionToken === 'string' ? b.provisionToken.trim() : '';
+      if (!providedToken || !timingSafeEqualStrings(providedToken, configuredToken)) {
+        res.status(403).json({ error: 'Invalid provisioning token.', code: 'FORBIDDEN' });
+        return;
+      }
+
+      const password = typeof b.password === 'string' ? b.password : '';
+      const pwError = validateStrongPassword(password);
+      if (pwError) {
+        res.status(400).json({ error: pwError });
+        return;
+      }
+
+      const db = getDb();
+      const existing = await db.queryOne<{ id: number }>(
+        "SELECT id FROM users WHERE role = 'PLATFORM_DEVELOPER' OR LOWER(username) = 'stevedev'"
+      );
+      if (existing) {
+        res.status(409).json({ error: 'SteveDev platform developer account is already provisioned.' });
+        return;
+      }
+
+      const mustRotateOnFirstLogin = b.mustChangePassword !== false;
+      const result = await provisionPlatformDeveloperAccount(db, {
+        password,
+        email: typeof b.email === 'string' ? b.email.trim() : undefined,
+        mustChangePassword: mustRotateOnFirstLogin,
+      });
+
+      await writeAuditLog(db, {
+        usernameSnapshot: 'SteveDev',
+        roleSnapshot: 'PLATFORM_DEVELOPER',
+        action: 'PLATFORM_DEV_PROVISIONED',
+        entityType: 'USER',
+        entityId: result.userId,
+        contextNote: 'Provisioned SteveDev PLATFORM_DEVELOPER account using server provisioning token.',
+        ipAddress: req.ip,
+      });
+
+      res.status(201).json({ ok: true, userId: result.userId, mustChangePassword: mustRotateOnFirstLogin });
+    })
+  );
+
+  router.get(
+    '/platform/overview',
+    requireRole(['PLATFORM_DEVELOPER']),
+    asyncHandler(async (req: RequestWithUser, res) => {
+      const db = getDb();
+      const orgAccess = await getOrgAccessControl(db);
+      const accessHistory = await db.queryAll(
+        'SELECT * FROM organisation_access_history ORDER BY id DESC LIMIT 50'
+      );
+      const supportSessionHistory = await db.queryAll(
+        'SELECT * FROM platform_support_sessions ORDER BY id DESC LIMIT 30'
+      );
+      const orgUsers = await db.queryAll(
+        `
+        SELECT id, username, full_name, email, role, is_active, must_change_password,
+               session_version, last_login_at, updated_at, created_at
+        FROM users
+        WHERE role IN ('ADMIN', 'EMPLOYEE')
+        ORDER BY id ASC
+        `
+      );
+      const counts = {
+        vehicles: Number((await db.queryOne<{ c: number }>('SELECT COUNT(*) as c FROM vehicles'))?.c ?? 0),
+        clients: Number((await db.queryOne<{ c: number }>('SELECT COUNT(*) as c FROM clients'))?.c ?? 0),
+        bookings: Number((await db.queryOne<{ c: number }>('SELECT COUNT(*) as c FROM bookings'))?.c ?? 0),
+        leases: Number((await db.queryOne<{ c: number }>('SELECT COUNT(*) as c FROM leases'))?.c ?? 0),
+        payments: Number((await db.queryOne<{ c: number }>('SELECT COUNT(*) as c FROM payments'))?.c ?? 0),
+        auditLogs: Number((await db.queryOne<{ c: number }>('SELECT COUNT(*) as c FROM audit_logs'))?.c ?? 0),
+      };
+
+      res.json({
+        orgAccess,
+        publicOrgAccess: toPublicOrgAccess(orgAccess),
+        accessHistory,
+        activeSupportSession: req.supportSession || null,
+        supportSessionHistory,
+        orgUsers,
+        diagnostics: {
+          databaseEngine: db.dialect,
+          fallbackFromPostgres: Boolean(getDatabaseFallbackReason()),
+          counts,
+          rlsTablesConfigured: 21,
+          sessionSecretConfigured: Boolean(process.env.SESSION_SECRET?.trim()),
+          mfaEnabled: Boolean(req.authUser?.mfaEnabled),
+          environment: process.env.NODE_ENV === 'production' ? 'production' : 'development',
+        },
+      });
+    })
+  );
+
+  router.post(
+    '/platform/support-access',
+    requireRole(['PLATFORM_DEVELOPER']),
+    asyncHandler(async (req: RequestWithUser, res) => {
+      const b = req.body ?? {};
+      const mode: SupportAccessMode =
+        b.mode === 'FULL_TROUBLESHOOTING' ? 'FULL_TROUBLESHOOTING' : 'READ_ONLY';
+      const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
+      const ticketRef = typeof b.ticketRef === 'string' && b.ticketRef.trim() ? b.ticketRef.trim() : null;
+      const rawMinutes = Number(b.durationMinutes || 120);
+      const durationMinutes = Number.isFinite(rawMinutes)
+        ? Math.min(Math.max(Math.trunc(rawMinutes), 15), 240)
+        : 120;
+
+      if (reason.length < 10) {
+        res.status(400).json({ error: 'Support access reason must be at least 10 characters for audit accountability.' });
+        return;
+      }
+
+      const db = getDb();
+      const nowIso = new Date().toISOString();
+      const expiresIso = new Date(Date.now() + durationMinutes * 60_000).toISOString();
+
+      const session = await db.transaction(async (tx) => {
+        await tx.run(
+          'UPDATE platform_support_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL',
+          nowIso,
+          req.authUser!.id
+        );
+
+        const inserted = await tx.run(
+          `
+          INSERT INTO platform_support_sessions (
+            user_id, username_snapshot, mode, reason, ticket_ref, granted_at, expires_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)
+          `,
+          req.authUser!.id,
+          req.authUser!.username,
+          mode,
+          reason,
+          ticketRef,
+          nowIso,
+          expiresIso
+        );
+
+        await writeAuditLog(tx, {
+          user: req.authUser,
+          action: 'PLATFORM_SUPPORT_ACCESS_GRANTED',
+          entityType: 'SUPPORT_SESSION',
+          entityId: inserted.lastInsertRowid,
+          afterObj: { mode, reason, ticketRef, expiresAt: expiresIso },
+          contextNote: `Developer started ${mode} support session (${durationMinutes}m): ${reason}`,
+          ipAddress: req.ip,
+        });
+
+        return {
+          id: Number(inserted.lastInsertRowid),
+          mode,
+          reason,
+          ticketRef,
+          grantedAt: nowIso,
+          expiresAt: expiresIso,
+        } satisfies SupportSessionInfo;
+      });
+
+      res.status(201).json({ supportSession: session });
+    })
+  );
+
+  router.post(
+    '/platform/support-access/revoke',
+    requireRole(['PLATFORM_DEVELOPER']),
+    asyncHandler(async (req: RequestWithUser, res) => {
+      const db = getDb();
+      const nowIso = new Date().toISOString();
+      await db.run(
+        'UPDATE platform_support_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL',
+        nowIso,
+        req.authUser!.id
+      );
+
+      await writeAuditLog(db, {
+        user: req.authUser,
+        action: 'PLATFORM_SUPPORT_ACCESS_REVOKED',
+        entityType: 'SUPPORT_SESSION',
+        entityId: req.supportSession?.id ?? null,
+        contextNote: 'Developer manually revoked active support access session.',
+        ipAddress: req.ip,
+      });
+
+      res.json({ ok: true });
+    })
+  );
+
+  router.patch(
+    '/platform/organisation-access',
+    requireRole(['PLATFORM_DEVELOPER']),
+    asyncHandler(async (req: RequestWithUser, res) => {
+      const b = req.body ?? {};
+      const db = getDb();
+      const current = await getOrgAccessControl(db);
+
+      const nextStatus: OrganisationAccessStatus =
+        typeof b.accessStatus === 'string' && VALID_ORG_ACCESS_STATUSES.includes(b.accessStatus as OrganisationAccessStatus)
+          ? (b.accessStatus as OrganisationAccessStatus)
+          : current.access_status;
+      const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
+
+      if (nextStatus !== current.access_status && reason.length < 10) {
+        res.status(400).json({ error: 'A clear audit reason (minimum 10 characters) is required for any access status transition.' });
+        return;
+      }
+
+      const becomingSuspended =
+        (nextStatus === 'SUSPENDED' || nextStatus === 'DEACTIVATED') &&
+        nextStatus !== current.access_status;
+
+      if (becomingSuspended) {
+        if (b.confirmSuspension !== true) {
+          res.status(400).json({ error: 'Explicit suspension confirmation is required.' });
+          return;
+        }
+        const hasPriorNotice =
+          current.access_status === 'PAYMENT_PENDING' ||
+          current.access_status === 'REACTIVATION_PENDING' ||
+          Boolean(current.notice_sent_at);
+        if (!hasPriorNotice && b.noticeConfirmed !== true) {
+          res.status(400).json({
+            error: 'Prior payment notice must be issued or confirmed before suspending Dragonkite Kenya Ltd.',
+            code: 'PRIOR_NOTICE_REQUIRED',
+          });
+          return;
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      const graceDays =
+        b.gracePeriodDays !== undefined && Number.isFinite(Number(b.gracePeriodDays))
+          ? Math.max(0, Math.min(90, Math.trunc(Number(b.gracePeriodDays))))
+          : Number(current.grace_period_days ?? 7);
+      const dueDate =
+        b.paymentDueDate !== undefined
+          ? typeof b.paymentDueDate === 'string' && b.paymentDueDate.trim()
+            ? b.paymentDueDate.trim()
+            : null
+          : current.payment_due_date;
+      let graceEndsAt =
+        typeof b.gracePeriodEndsAt === 'string' && b.gracePeriodEndsAt.trim()
+          ? b.gracePeriodEndsAt.trim()
+          : current.grace_period_ends_at;
+      if (dueDate && !graceEndsAt) {
+        const parsedDue = Date.parse(dueDate);
+        if (Number.isFinite(parsedDue)) {
+          graceEndsAt = new Date(parsedDue + graceDays * 86400000).toISOString().slice(0, 10);
+        }
+      }
+
+      const billingNote =
+        typeof b.billingStatusNote === 'string' ? b.billingStatusNote.trim() || null : current.billing_status_note;
+      const policySummary =
+        typeof b.paymentPolicySummary === 'string' ? b.paymentPolicySummary.trim() || null : current.payment_policy_summary;
+      const agreedAmount =
+        b.agreedAmountKsh !== undefined && b.agreedAmountKsh !== '' && b.agreedAmountKsh !== null
+          ? Math.max(0, Math.round(Number(b.agreedAmountKsh)))
+          : current.agreed_amount_ksh;
+      const paymentRef =
+        typeof b.paymentReference === 'string' ? b.paymentReference.trim() || null : current.payment_reference;
+      const supportEmail =
+        typeof b.supportContactEmail === 'string' ? b.supportContactEmail.trim() || null : current.support_contact_email;
+      const supportPhone =
+        typeof b.supportContactPhone === 'string' ? b.supportContactPhone.trim() || null : current.support_contact_phone;
+
+      const noticeSentAt =
+        nextStatus === 'PAYMENT_PENDING'
+          ? current.notice_sent_at || nowIso
+          : b.noticeConfirmed === true && !current.notice_sent_at
+            ? nowIso
+            : current.notice_sent_at;
+      const suspensionReason = becomingSuspended
+        ? reason || billingNote || 'Platform access suspended per billing policy.'
+        : nextStatus === 'ACTIVE'
+          ? null
+          : current.suspension_reason;
+      const suspendedAt = becomingSuspended ? nowIso : nextStatus === 'ACTIVE' ? current.suspended_at : current.suspended_at;
+      const reactivatedAt = nextStatus === 'ACTIVE' && current.access_status !== 'ACTIVE' ? nowIso : current.reactivated_at;
+
+      await db.transaction(async (tx) => {
+        await tx.run(
+          `
+          UPDATE organisation_access_control
+          SET access_status = ?,
+              billing_status_note = ?,
+              payment_policy_summary = ?,
+              agreed_amount_ksh = ?,
+              payment_due_date = ?,
+              grace_period_days = ?,
+              grace_period_ends_at = ?,
+              payment_reference = ?,
+              notice_sent_at = ?,
+              suspension_reason = ?,
+              suspended_at = ?,
+              reactivated_at = ?,
+              support_contact_email = ?,
+              support_contact_phone = ?,
+              updated_by_user_id = ?,
+              updated_by_username = ?,
+              updated_at = ?
+          WHERE id = 1
+          `,
+          nextStatus,
+          billingNote,
+          policySummary,
+          agreedAmount,
+          dueDate,
+          graceDays,
+          graceEndsAt,
+          paymentRef,
+          noticeSentAt,
+          suspensionReason,
+          suspendedAt,
+          reactivatedAt,
+          supportEmail,
+          supportPhone,
+          req.authUser!.id,
+          req.authUser!.username,
+          nowIso
+        );
+
+        await tx.run(
+          `
+          INSERT INTO organisation_access_history (
+            previous_status, new_status, reason, billing_note, payment_reference, grace_period_days,
+            changed_by_user_id, changed_by_username, changed_by_role, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `,
+          current.access_status,
+          nextStatus,
+          reason || 'Updated billing & access policy metadata.',
+          billingNote,
+          paymentRef,
+          graceDays,
+          req.authUser!.id,
+          req.authUser!.username,
+          req.authUser!.role,
+          nowIso
+        );
+
+        // Immediately invalidate all company Admin & Employee sessions when suspending or deactivating
+        if (isOrgSuspendedStatus(nextStatus)) {
+          await tx.run(
+            "UPDATE users SET session_version = session_version + 1, updated_at = ? WHERE role IN ('ADMIN', 'EMPLOYEE')",
+            nowIso
+          );
+        }
+
+        await writeAuditLog(tx, {
+          user: req.authUser,
+          action: 'ORGANISATION_ACCESS_STATUS_CHANGED',
+          entityType: 'ORGANISATION_ACCESS',
+          entityId: '1',
+          beforeObj: {
+            accessStatus: current.access_status,
+            paymentReference: current.payment_reference,
+          },
+          afterObj: {
+            accessStatus: nextStatus,
+            paymentReference: paymentRef,
+            gracePeriodDays: graceDays,
+          },
+          contextNote: reason || `Updated Dragonkite Kenya Ltd access state to ${nextStatus}.`,
+          ipAddress: req.ip,
+        });
+      });
+
+      const updated = await getOrgAccessControl(db);
+      res.json({ ok: true, orgAccess: updated, publicOrgAccess: toPublicOrgAccess(updated) });
+    })
+  );
+
+  router.post(
+    '/platform/users/:id/revoke-sessions',
+    requireRole(['PLATFORM_DEVELOPER']),
+    asyncHandler(async (req: RequestWithUser, res) => {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        res.status(400).json({ error: 'Invalid user ID.' });
+        return;
+      }
+      const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+      if (reason.length < 5) {
+        res.status(400).json({ error: 'Please provide a brief security reason (min 5 characters).' });
+        return;
+      }
+      const db = getDb();
+      const target = await db.queryOne<{ id: number; username: string; role: UserRole }>(
+        'SELECT id, username, role FROM users WHERE id = ?',
+        id
+      );
+      if (!target || target.role === 'PLATFORM_DEVELOPER') {
+        res.status(404).json({ error: 'Company user not found.' });
+        return;
+      }
+
+      await db.run(
+        'UPDATE users SET session_version = session_version + 1, updated_at = ? WHERE id = ?',
+        new Date().toISOString(),
+        id
+      );
+
+      await writeAuditLog(db, {
+        user: req.authUser,
+        action: 'PLATFORM_REVOKED_USER_SESSIONS',
+        entityType: 'USER',
+        entityId: id,
+        contextNote: `Platform Developer revoked active sessions for @${target.username}: ${reason}`,
+        ipAddress: req.ip,
+      });
+
+      res.json({ ok: true });
+    })
+  );
+
+  router.post(
+    '/platform/mfa/setup',
+    requireRole(['PLATFORM_DEVELOPER']),
+    asyncHandler(async (req: RequestWithUser, res) => {
+      const secret = generateTotpSecret();
+      const db = getDb();
+      await db.run(
+        'UPDATE users SET mfa_secret = ?, updated_at = ? WHERE id = ?',
+        secret,
+        new Date().toISOString(),
+        req.authUser!.id
+      );
+      res.json({
+        secret,
+        otpAuthUri: buildOtpAuthUri(req.authUser!.username, secret, 'Dragonkite Platform Control'),
+      });
+    })
+  );
+
+  router.post(
+    '/platform/mfa/enable',
+    requireRole(['PLATFORM_DEVELOPER']),
+    asyncHandler(async (req: RequestWithUser, res) => {
+      const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+      const db = getDb();
+      const row = await db.queryOne<{ mfa_secret: string | null }>(
+        'SELECT mfa_secret FROM users WHERE id = ?',
+        req.authUser!.id
+      );
+      if (!row?.mfa_secret) {
+        res.status(400).json({ error: 'Generate an MFA setup secret first.' });
+        return;
+      }
+      if (!verifyTotpCode(row.mfa_secret, code)) {
+        res.status(400).json({ error: 'Invalid 6-digit verification code.' });
+        return;
+      }
+      await db.run(
+        'UPDATE users SET mfa_enabled = 1, updated_at = ? WHERE id = ?',
+        new Date().toISOString(),
+        req.authUser!.id
+      );
+      await writeAuditLog(db, {
+        user: req.authUser,
+        action: 'PLATFORM_MFA_ENABLED',
+        entityType: 'USER',
+        entityId: req.authUser!.id,
+        contextNote: 'Enabled TOTP multi-factor authentication on Platform Developer account.',
+        ipAddress: req.ip,
+      });
+      res.json({ ok: true, mfaEnabled: true });
+    })
+  );
+
+  router.post(
+    '/platform/mfa/disable',
+    requireRole(['PLATFORM_DEVELOPER']),
+    asyncHandler(async (req: RequestWithUser, res) => {
+      const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+      const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+      const db = getDb();
+      const row = await db.queryOne<{ password_hash: string; mfa_secret: string | null }>(
+        'SELECT password_hash, mfa_secret FROM users WHERE id = ?',
+        req.authUser!.id
+      );
+      if (!row || !verifyPassword(currentPassword, row.password_hash) || !verifyTotpCode(row.mfa_secret, code)) {
+        res.status(400).json({ error: 'Current password and valid 6-digit MFA code are required.' });
+        return;
+      }
+      await db.run(
+        'UPDATE users SET mfa_enabled = 0, mfa_secret = NULL, updated_at = ? WHERE id = ?',
+        new Date().toISOString(),
+        req.authUser!.id
+      );
+      await writeAuditLog(db, {
+        user: req.authUser,
+        action: 'PLATFORM_MFA_DISABLED',
+        entityType: 'USER',
+        entityId: req.authUser!.id,
+        contextNote: 'Disabled TOTP multi-factor authentication on Platform Developer account.',
+        ipAddress: req.ip,
+      });
+      res.json({ ok: true, mfaEnabled: false });
     })
   );
 

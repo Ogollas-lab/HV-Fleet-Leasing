@@ -256,29 +256,29 @@ export function FinancePage() {
 
   return (
     <div className="space-y-3.5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-white border border-[#E2E7E8] rounded-md p-3.5 sm:p-4">
-        <div>
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-white border border-[#E2E7E8] rounded-md p-3.5 sm:p-4">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#B87948]" />
-            <h2 className="text-lg font-display font-bold text-[#172B3A]">
+            <ShieldCheck className="w-4 h-4 text-[#B87948] shrink-0" />
+            <h2 className="text-lg font-display font-bold text-[#172B3A] break-words">
               Ownership, Financing &amp; Vehicle Profitability (Admin Only)
             </h2>
           </div>
           <p className="text-xs text-[#75818A] mt-0.5">
-            Net Contribution = Verified Rental Revenue − Vehicle-Owner Obligations − Attributable Expenses. Illustrative Demo: KDM 412T shows KSh 20,000 − KSh 12,000 − KSh 5,000 = KSh 3,000.
+            Net Contribution = Verified Rental Revenue − Vehicle-Owner Obligations − Attributable Expenses.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 w-full lg:w-auto shrink-0">
           <button
             type="button"
             onClick={() => {
               setModalError(null);
               setOwnerModalOpen(true);
             }}
-            className="h-9 px-3 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs font-semibold inline-flex items-center gap-1.5"
+            className="min-h-[40px] sm:h-9 px-3 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5 shrink-0" />
             <span>Vehicle Owner</span>
           </button>
           <button
@@ -289,9 +289,9 @@ export function FinancePage() {
               setArrOwnerId(data.owners[0] ? String(data.owners[0].id) : '');
               setArrModalOpen(true);
             }}
-            className="h-9 px-3 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs font-semibold inline-flex items-center gap-1.5"
+            className="min-h-[40px] sm:h-9 px-3 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5 shrink-0" />
             <span>Ownership Setup</span>
           </button>
           <button
@@ -302,9 +302,9 @@ export function FinancePage() {
               setOpOwnerId(data.owners[0] ? String(data.owners[0].id) : '');
               setOpOpen(true);
             }}
-            className="h-9 px-3 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs font-semibold inline-flex items-center gap-1.5"
+            className="min-h-[40px] sm:h-9 px-3 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5 shrink-0" />
             <span>Owner Obligation</span>
           </button>
           <button
@@ -314,16 +314,16 @@ export function FinancePage() {
               setExpVehicleId(data.profitability[0] ? String(data.profitability[0].vehicleId) : '');
               setExpOpen(true);
             }}
-            className="h-9 px-3 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs font-semibold inline-flex items-center gap-1.5"
+            className="min-h-[40px] sm:h-9 px-3 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5 shrink-0" />
             <span>Record Expense</span>
           </button>
         </div>
       </div>
 
       {/* Sub-Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+      <div className="-mx-3 px-3 sm:mx-0 sm:px-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         {[
           { id: 'PROFITABILITY', label: 'Vehicle Profitability' },
           { id: 'OWNERSHIP', label: 'Ownership & Financing' },
@@ -334,7 +334,7 @@ export function FinancePage() {
             key={t.id}
             type="button"
             onClick={() => setTab(t.id as typeof tab)}
-            className={`h-8 px-3 rounded-md text-xs font-medium whitespace-nowrap shrink-0 border ${
+            className={`min-h-[38px] sm:h-8 px-3 rounded-md text-xs font-medium whitespace-nowrap shrink-0 border ${
               tab === t.id
                 ? 'bg-[#172B3A] text-white border-[#172B3A]'
                 : 'bg-white text-[#536675] border-[#E2E7E8] hover:text-[#172B3A]'
@@ -346,35 +346,40 @@ export function FinancePage() {
       </div>
 
       {tab === 'PROFITABILITY' && (
+        data.profitability.length === 0 ? (
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center text-sm text-[#536675]">
+            No vehicle profitability records yet. Register vehicles in the Vehicle Register and record verified payments or expenses to compute per-vehicle net contribution.
+          </div>
+        ) : (
         <>
           <div className="md:hidden space-y-2.5">
             {data.profitability.map((vp) => (
               <div key={vp.vehicleId} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
                     <span className="font-mono-num text-xs font-bold text-[#172B3A]">{vp.registrationNumber}</span>
-                    <div className="text-sm font-medium text-[#202B33]">{vp.vehicleName}</div>
+                    <div className="text-sm font-medium text-[#202B33] break-words">{vp.vehicleName}</div>
                   </div>
                   <span
-                    className={`font-mono-num text-sm font-bold ${
+                    className={`font-mono-num text-sm font-bold shrink-0 ${
                       vp.netContributionCents >= 0 ? 'text-emerald-800' : 'text-red-700'
                     }`}
                   >
                     {formatKSh(vp.netContributionCents)}
                   </span>
                 </div>
-                <div className="grid grid-cols-3 gap-2 text-xs pt-2 border-t border-[#E2E7E8] font-mono-num">
-                  <div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs pt-2 border-t border-[#E2E7E8] font-mono-num">
+                  <div className="min-w-0">
                     <div className="text-[#75818A] font-sans">Revenue</div>
-                    <div>{formatKSh(vp.verifiedRevenueCents)}</div>
+                    <div className="break-words">{formatKSh(vp.verifiedRevenueCents)}</div>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-[#75818A] font-sans">Owner Due</div>
-                    <div>{formatKSh(vp.ownerObligationsCents)}</div>
+                    <div className="break-words">{formatKSh(vp.ownerObligationsCents)}</div>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-[#75818A] font-sans">Expenses</div>
-                    <div>{formatKSh(vp.totalExpensesCents)}</div>
+                    <div className="break-words">{formatKSh(vp.totalExpensesCents)}</div>
                   </div>
                 </div>
               </div>
@@ -382,7 +387,7 @@ export function FinancePage() {
           </div>
 
           <div className="hidden md:block bg-white border border-[#E2E7E8] rounded-md overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[720px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] text-xs font-semibold text-[#536675]">
                   <th className="py-2.5 px-3.5">Vehicle</th>
@@ -425,84 +430,100 @@ export function FinancePage() {
             </table>
           </div>
         </>
+        )
       )}
 
       {tab === 'OWNERSHIP' && (
+        data.arrangements.length === 0 ? (
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center text-sm text-[#536675]">
+            No vehicle ownership or asset financing arrangements configured yet.
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {data.arrangements.map((a) => (
             <div key={a.id} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-1.5">
               <div className="flex items-start justify-between gap-2">
-                <div>
+                <div className="min-w-0">
                   <div className="font-mono-num text-xs font-bold text-[#172B3A]">{a.registration_number}</div>
-                  <div className="text-sm font-semibold text-[#172B3A]">
+                  <div className="text-sm font-semibold text-[#172B3A] break-words">
                     {a.make} {a.model}
                   </div>
                 </div>
-                <StatusBadge
-                  status={a.ownership_type === 'BUSINESS_OWNED' ? 'AVAILABLE' : 'RESERVED'}
-                  label={a.ownership_type.replace(/_/g, ' ')}
-                />
+                <div className="shrink-0">
+                  <StatusBadge
+                    status={a.ownership_type === 'BUSINESS_OWNED' ? 'AVAILABLE' : 'RESERVED'}
+                    label={a.ownership_type.replace(/_/g, ' ')}
+                  />
+                </div>
               </div>
               {a.owner_name && (
-                <div className="text-xs text-[#202B33]">
+                <div className="text-xs text-[#202B33] break-words">
                   External Owner: <span className="font-semibold">{a.owner_name}</span>
                 </div>
               )}
               {a.financing_institution && (
-                <div className="text-xs text-[#202B33] font-mono-num">
+                <div className="text-xs text-[#202B33] font-mono-num break-words">
                   {a.financing_institution} · Outstanding Loan: {formatKSh(a.outstanding_loan_cents)} (
                   {formatKSh(a.monthly_financing_cents)}/mo)
                 </div>
               )}
-              <p className="text-xs text-[#536675] pt-2 border-t border-[#E2E7E8]">{a.owner_payout_rule_note}</p>
+              <p className="text-xs text-[#536675] pt-2 border-t border-[#E2E7E8] break-words">{a.owner_payout_rule_note}</p>
             </div>
           ))}
         </div>
+        )
       )}
 
       {tab === 'OWNER_PAYMENTS' && (
+        data.ownerPayments.length === 0 ? (
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center text-sm text-[#536675]">
+            No external vehicle-owner payout obligations recorded yet.
+          </div>
+        ) : (
         <>
           <div className="md:hidden space-y-2.5">
             {data.ownerPayments.map((op) => (
               <div key={op.id} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-2 text-xs">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
+                  <div className="min-w-0">
                     <div className="font-mono-num font-bold text-[#172B3A]">{op.registration_number}</div>
-                    <div className="text-[#536675]">{op.owner_name}</div>
+                    <div className="text-[#536675] break-words">{op.owner_name}</div>
                   </div>
-                  <StatusBadge status={op.status} />
+                  <div className="shrink-0">
+                    <StatusBadge status={op.status} />
+                  </div>
                 </div>
-                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#E2E7E8] font-mono-num">
-                  <div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-[#E2E7E8] font-mono-num">
+                  <div className="min-w-0">
                     <div className="text-[#75818A] font-sans">Due Date</div>
                     <div>{formatDate(op.due_date)}</div>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-[#75818A] font-sans">Due</div>
-                    <div className="font-semibold text-[#172B3A]">{formatKSh(op.amount_due_cents)}</div>
+                    <div className="font-semibold text-[#172B3A] break-words">{formatKSh(op.amount_due_cents)}</div>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-[#75818A] font-sans">Paid</div>
-                    <div>{formatKSh(op.amount_paid_cents)}</div>
+                    <div className="break-words">{formatKSh(op.amount_paid_cents)}</div>
                   </div>
                 </div>
                 {op.status !== 'PAID' ? (
                   <button
                     type="button"
                     onClick={() => handleSettleOwnerPayment(op.id, op.amount_due_cents)}
-                    className="w-full h-9 bg-[#172B3A] text-white rounded font-medium"
+                    className="w-full min-h-[42px] bg-[#172B3A] text-white rounded font-medium"
                   >
                     Mark Paid
                   </button>
                 ) : (
-                  <div className="text-[11px] font-mono-num text-[#75818A]">Ref: {op.payment_reference}</div>
+                  <div className="text-[11px] font-mono-num text-[#75818A] break-all">Ref: {op.payment_reference}</div>
                 )}
               </div>
             ))}
           </div>
 
           <div className="hidden md:block bg-white border border-[#E2E7E8] rounded-md overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[640px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] text-xs font-semibold text-[#536675]">
                   <th className="py-2.5 px-3.5">Vehicle &amp; Owner</th>
@@ -547,9 +568,15 @@ export function FinancePage() {
             </table>
           </div>
         </>
+        )
       )}
 
       {tab === 'EXPENSES' && (
+        data.expenses.length === 0 ? (
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center text-sm text-[#536675]">
+            No operating, maintenance, insurance, or financing expenses recorded yet.
+          </div>
+        ) : (
         <>
           <div className="md:hidden space-y-2.5">
             {data.expenses.map((ex) => (
@@ -560,22 +587,22 @@ export function FinancePage() {
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-mono-num font-bold text-[#172B3A]">
+                  <div className="min-w-0">
+                    <div className="font-mono-num font-bold text-[#172B3A] break-words">
                       {ex.registration_number || 'General Fleet'} · {ex.category}
                     </div>
-                    <div className="font-mono-num text-[#75818A]">
+                    <div className="font-mono-num text-[#75818A] break-all">
                       {ex.reference} · {formatDate(ex.expense_date)}
                     </div>
                   </div>
-                  <span className="font-mono-num font-bold text-sm text-[#172B3A]">
+                  <span className="font-mono-num font-bold text-sm text-[#172B3A] shrink-0">
                     {formatKSh(ex.amount_cents)}
                   </span>
                 </div>
-                <p className="text-[#202B33]">{ex.description}</p>
+                <p className="text-[#202B33] break-words">{ex.description}</p>
                 {ex.is_reversed === 1 ? (
-                  <div className="flex items-center justify-between pt-2 border-t border-[#E2E7E8]">
-                    <span className="text-red-700 font-medium">Reversed: {ex.reversal_reason}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E2E7E8]">
+                    <span className="text-red-700 font-medium break-words min-w-0">Reversed: {ex.reversal_reason}</span>
                     <StatusBadge status="REVERSED" />
                   </div>
                 ) : (
@@ -585,9 +612,9 @@ export function FinancePage() {
                       setModalError(null);
                       setReverseExpId(ex.id);
                     }}
-                    className="w-full h-9 border border-[#E2E7E8] text-[#536675] hover:text-red-700 rounded inline-flex items-center justify-center gap-1"
+                    className="w-full min-h-[42px] border border-[#E2E7E8] text-[#536675] hover:text-red-700 rounded inline-flex items-center justify-center gap-1"
                   >
-                    <RotateCcw className="w-3 h-3" />
+                    <RotateCcw className="w-3 h-3 shrink-0" />
                     <span>Reverse Expense</span>
                   </button>
                 )}
@@ -596,7 +623,7 @@ export function FinancePage() {
           </div>
 
           <div className="hidden md:block bg-white border border-[#E2E7E8] rounded-md overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[680px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] text-xs font-semibold text-[#536675]">
                   <th className="py-2.5 px-3.5">Ref &amp; Date</th>
@@ -651,6 +678,7 @@ export function FinancePage() {
             </table>
           </div>
         </>
+        )
       )}
 
       {/* Record Expense Modal */}
@@ -674,7 +702,7 @@ export function FinancePage() {
                 id="ex-veh"
                 value={expVehicleId}
                 onChange={(e) => setExpVehicleId(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 <option value="">General Business Expense</option>
                 {data.profitability.map((v) => (
@@ -692,7 +720,7 @@ export function FinancePage() {
                 id="ex-cat"
                 value={expCategory}
                 onChange={(e) => setExpCategory(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 <option value="MAINTENANCE">Maintenance</option>
                 <option value="REPAIR">Repair</option>
@@ -712,7 +740,7 @@ export function FinancePage() {
                 min="1"
                 value={expAmtKsh}
                 onChange={(e) => setExpAmtKsh(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div>
@@ -725,7 +753,7 @@ export function FinancePage() {
                 required
                 value={expDate}
                 onChange={(e) => setExpDate(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div className="sm:col-span-2">
@@ -737,7 +765,7 @@ export function FinancePage() {
                 required
                 value={expDesc}
                 onChange={(e) => setExpDesc(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
           </div>
@@ -781,7 +809,7 @@ export function FinancePage() {
               required
               value={reverseReason}
               onChange={(e) => setReverseReason(e.target.value)}
-              className="w-full p-3 border border-[#E2E7E8] rounded-md text-sm"
+              className="w-full p-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
             />
           </div>
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-2">
@@ -820,7 +848,7 @@ export function FinancePage() {
                 id="op-veh"
                 value={opVehicleId}
                 onChange={(e) => setOpVehicleId(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 {data.profitability.map((v) => (
                   <option key={v.vehicleId} value={v.vehicleId}>
@@ -837,7 +865,7 @@ export function FinancePage() {
                 id="op-own"
                 value={opOwnerId}
                 onChange={(e) => setOpOwnerId(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 {data.owners.map((o) => (
                   <option key={o.id} value={o.id}>
@@ -857,7 +885,7 @@ export function FinancePage() {
                 min="1"
                 value={opDueKsh}
                 onChange={(e) => setOpDueKsh(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div>
@@ -870,7 +898,7 @@ export function FinancePage() {
                 min="0"
                 value={opPaidKsh}
                 onChange={(e) => setOpPaidKsh(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div>
@@ -883,7 +911,7 @@ export function FinancePage() {
                 required
                 value={opDueDate}
                 onChange={(e) => setOpDueDate(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div>
@@ -894,10 +922,15 @@ export function FinancePage() {
                 id="op-ref"
                 value={opRef}
                 onChange={(e) => setOpRef(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
           </div>
+          {(data.profitability.length === 0 || data.owners.length === 0) && (
+            <div className="p-3 rounded bg-amber-50 border border-amber-200 text-xs text-amber-900">
+              Register at least one vehicle and one vehicle owner before recording an owner obligation.
+            </div>
+          )}
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
             <button
               type="button"
@@ -906,7 +939,11 @@ export function FinancePage() {
             >
               Cancel
             </button>
-            <button type="submit" className="h-11 px-5 bg-[#172B3A] text-white rounded-md text-sm font-medium">
+            <button
+              type="submit"
+              disabled={data.profitability.length === 0 || data.owners.length === 0}
+              className="h-11 px-5 bg-[#172B3A] text-white rounded-md text-sm font-medium disabled:opacity-50"
+            >
               Save Obligation
             </button>
           </div>
@@ -934,7 +971,7 @@ export function FinancePage() {
               required
               value={ownName}
               onChange={(e) => setOwnName(e.target.value)}
-              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm"
+              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
             />
           </div>
           <div>
@@ -946,7 +983,7 @@ export function FinancePage() {
               required
               value={ownPhone}
               onChange={(e) => setOwnPhone(e.target.value)}
-              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
             />
           </div>
           <div>
@@ -958,7 +995,7 @@ export function FinancePage() {
               type="email"
               value={ownEmail}
               onChange={(e) => setOwnEmail(e.target.value)}
-              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm"
+              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
             />
           </div>
           <div>
@@ -970,7 +1007,7 @@ export function FinancePage() {
               required
               value={ownIdRef}
               onChange={(e) => setOwnIdRef(e.target.value)}
-              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+              className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
             />
           </div>
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
@@ -1009,7 +1046,7 @@ export function FinancePage() {
                 id="ar-veh"
                 value={arrVehicleId}
                 onChange={(e) => setArrVehicleId(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 {data.profitability.map((v) => (
                   <option key={v.vehicleId} value={v.vehicleId}>
@@ -1026,7 +1063,7 @@ export function FinancePage() {
                 id="ar-type"
                 value={arrType}
                 onChange={(e) => setArrType(e.target.value as typeof arrType)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 <option value="BUSINESS_OWNED">Business Owned</option>
                 <option value="EXTERNAL_OWNER">External Owner Partner</option>
@@ -1043,7 +1080,7 @@ export function FinancePage() {
                   id="ar-owner"
                   value={arrOwnerId}
                   onChange={(e) => setArrOwnerId(e.target.value)}
-                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
                 >
                   {data.owners.map((o) => (
                     <option key={o.id} value={o.id}>
@@ -1065,7 +1102,7 @@ export function FinancePage() {
                     value={arrBank}
                     onChange={(e) => setArrBank(e.target.value)}
                     placeholder="e.g. NCBA Asset Finance"
-                    className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm"
+                    className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
                   />
                 </div>
                 <div>
@@ -1078,7 +1115,7 @@ export function FinancePage() {
                     min="0"
                     value={arrLoanKsh}
                     onChange={(e) => setArrLoanKsh(e.target.value)}
-                    className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                    className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
                   />
                 </div>
                 <div>
@@ -1091,7 +1128,7 @@ export function FinancePage() {
                     min="0"
                     value={arrMonthlyKsh}
                     onChange={(e) => setArrMonthlyKsh(e.target.value)}
-                    className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                    className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
                   />
                 </div>
               </>
@@ -1108,10 +1145,17 @@ export function FinancePage() {
                 value={arrRuleNote}
                 onChange={(e) => setArrRuleNote(e.target.value)}
                 placeholder="Document agreed owner payout or financing terms..."
-                className="w-full p-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full p-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
           </div>
+          {(data.profitability.length === 0 || (arrType === 'EXTERNAL_OWNER' && data.owners.length === 0)) && (
+            <div className="p-3 rounded bg-amber-50 border border-amber-200 text-xs text-amber-900">
+              {data.profitability.length === 0
+                ? 'Register at least one vehicle before configuring ownership.'
+                : 'Register an external vehicle owner first before assigning an External Owner arrangement.'}
+            </div>
+          )}
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
             <button
               type="button"
@@ -1120,7 +1164,14 @@ export function FinancePage() {
             >
               Cancel
             </button>
-            <button type="submit" className="h-11 px-5 bg-[#B87948] text-white rounded-md text-sm font-medium">
+            <button
+              type="submit"
+              disabled={
+                data.profitability.length === 0 ||
+                (arrType === 'EXTERNAL_OWNER' && data.owners.length === 0)
+              }
+              className="h-11 px-5 bg-[#B87948] text-white rounded-md text-sm font-medium disabled:opacity-50"
+            >
               Save Arrangement
             </button>
           </div>

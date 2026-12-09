@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import type { AuthUser, ClientRecord, VehicleRecord } from '../types';
-import { formatDate, formatDateTime, formatKSh, formatNumber, hasPerm } from '../utils/format';
+import { formatDate, formatDateTime, formatKSh, formatNumber, hasPerm, hasSensitiveAccess } from '../utils/format';
 import { StatusBadge } from '../components/StatusBadge';
 import { Modal } from '../components/Modal';
 
@@ -76,7 +76,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
           description: mDesc,
           scheduledDate: mDate,
           status: mStatus,
-          costKsh: user.role === 'ADMIN' ? Number(mCostKsh) : 0,
+          costKsh: hasSensitiveAccess(user) ? Number(mCostKsh) : 0,
         }),
       });
       setMaintOpen(false);
@@ -139,7 +139,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2 w-full sm:w-auto">
           {hasPerm(user, 'manage_maintenance') && (
             <button
               type="button"
@@ -148,9 +148,9 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                 setMVehicleId(vehicles[0] ? String(vehicles[0].id) : '');
                 setMaintOpen(true);
               }}
-              className="h-9 px-3.5 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs font-semibold inline-flex items-center gap-1.5"
+              className="min-h-[42px] sm:h-9 px-3.5 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5 shrink-0" />
               <span>Schedule Service</span>
             </button>
           )}
@@ -163,16 +163,16 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                 setIClientId(clients[0] ? String(clients[0].id) : '');
                 setIncOpen(true);
               }}
-              className="h-9 px-3.5 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs font-semibold inline-flex items-center gap-1.5"
+              className="min-h-[42px] sm:h-9 px-3.5 bg-[#B87948] hover:bg-[#9f6538] text-white rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5 shrink-0" />
               <span>Log Incident</span>
             </button>
           )}
         </div>
       </div>
 
-      <div className="flex items-center gap-1.5 border-b border-[#E2E7E8] overflow-x-auto">
+      <div className="-mx-3 px-3 sm:mx-0 sm:px-0 flex items-center gap-1.5 border-b border-[#E2E7E8] overflow-x-auto no-scrollbar">
         {[
           { id: 'MAINTENANCE', label: `Maintenance & Repairs (${maintenance.length})` },
           { id: 'INCIDENTS', label: `Incidents (${incidents.length})` },
@@ -182,7 +182,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
             key={t.id}
             type="button"
             onClick={() => setSubTab(t.id as typeof subTab)}
-            className={`px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap ${
+            className={`min-h-[42px] px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap shrink-0 ${
               subTab === t.id
                 ? 'border-[#B87948] text-[#172B3A]'
                 : 'border-transparent text-[#75818A] hover:text-[#172B3A]'
@@ -196,36 +196,43 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
       {loading ? (
         <div className="h-44 bg-white border border-[#E2E7E8] rounded-md animate-pulse" />
       ) : subTab === 'MAINTENANCE' ? (
+        maintenance.length === 0 ? (
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center text-sm text-[#536675]">
+            No maintenance schedules or workshop repair records yet.
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {maintenance.map((m) => (
             <div key={String(m.id)} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-2">
               <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="font-mono-num text-xs font-semibold text-[#172B3A]">
+                <div className="min-w-0">
+                  <div className="font-mono-num text-xs font-semibold text-[#172B3A] break-words">
                     {String(m.registration_number)} · {String(m.make)} {String(m.model)}
                   </div>
-                  <div className="text-sm font-semibold text-[#172B3A] mt-0.5">{String(m.title)}</div>
+                  <div className="text-sm font-semibold text-[#172B3A] mt-0.5 break-words">{String(m.title)}</div>
                 </div>
-                <StatusBadge status={String(m.status)} />
+                <div className="shrink-0">
+                  <StatusBadge status={String(m.status)} />
+                </div>
               </div>
-              <p className="text-xs text-[#536675]">{String(m.description)}</p>
+              <p className="text-xs text-[#536675] break-words">{String(m.description)}</p>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-[#E2E7E8]">
                 <span className="font-mono-num text-[#75818A]">
                   Scheduled: {formatDate(String(m.scheduled_date))} · {formatNumber(Number(m.mileage_at_service))} km
                 </span>
-                {user.role === 'ADMIN' && m.cost_cents !== undefined && (
+                {hasSensitiveAccess(user) && m.cost_cents !== undefined && (
                   <span className="font-mono-num font-semibold text-[#172B3A]">
                     Cost: {formatKSh(Number(m.cost_cents))}
                   </span>
                 )}
               </div>
               {m.status !== 'COMPLETED' && hasPerm(user, 'manage_maintenance') && (
-                <div className="flex gap-2 pt-1">
+                <div className="flex flex-wrap gap-2 pt-1">
                   {m.status === 'UPCOMING' && (
                     <button
                       type="button"
                       onClick={() => handleMaintStatus(Number(m.id), 'IN_PROGRESS')}
-                      className="h-8 px-3 bg-[#172B3A] text-white rounded text-xs font-medium"
+                      className="min-h-[40px] sm:h-8 px-3 bg-[#172B3A] text-white rounded text-xs font-medium"
                     >
                       Start Workshop Work
                     </button>
@@ -233,7 +240,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                   <button
                     type="button"
                     onClick={() => handleMaintStatus(Number(m.id), 'COMPLETED')}
-                    className="h-8 px-3 border border-[#E2E7E8] hover:border-emerald-700 text-emerald-800 rounded text-xs font-medium"
+                    className="min-h-[40px] sm:h-8 px-3 border border-[#E2E7E8] hover:border-emerald-700 text-emerald-800 rounded text-xs font-medium"
                   >
                     Mark Completed
                   </button>
@@ -242,12 +249,18 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
             </div>
           ))}
         </div>
+        )
       ) : subTab === 'INCIDENTS' ? (
+        incidents.length === 0 ? (
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center text-sm text-[#536675]">
+            No operational incidents or violations logged yet.
+          </div>
+        ) : (
         <div className="space-y-2.5">
           {incidents.map((inc) => (
             <div key={String(inc.id)} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-1.5">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-mono-num text-xs font-bold text-[#172B3A]">
                       {String(inc.registration_number)}
@@ -256,20 +269,22 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                       {String(inc.incident_type).replace(/_/g, ' ')}
                     </span>
                     {Boolean(inc.client_name) && (
-                      <span className="text-xs text-[#75818A]">Client: {String(inc.client_name)}</span>
+                      <span className="text-xs text-[#75818A] break-words">Client: {String(inc.client_name)}</span>
                     )}
                   </div>
-                  <p className="text-sm text-[#202B33] mt-1">{String(inc.description)}</p>
+                  <p className="text-sm text-[#202B33] mt-1 break-words">{String(inc.description)}</p>
                 </div>
-                <StatusBadge status={String(inc.resolution_status)} />
+                <div className="shrink-0">
+                  <StatusBadge status={String(inc.resolution_status)} />
+                </div>
               </div>
-              <div className="text-xs text-[#75818A]">
+              <div className="text-xs text-[#75818A] break-words">
                 Evidence: {String(inc.evidence_note)} · {formatDateTime(String(inc.occurred_at))}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E2E7E8]">
                 <div className="text-xs text-[#536675]">
                   {Boolean(inc.client_liable) ? 'Client responsibility flagged' : 'Operational record'}
-                  {user.role === 'ADMIN' && Number(inc.charge_amount_cents || 0) > 0
+                  {hasSensitiveAccess(user) && Number(inc.charge_amount_cents || 0) > 0
                     ? ` · Charge: ${formatKSh(Number(inc.charge_amount_cents))}`
                     : ''}
                 </div>
@@ -277,7 +292,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                   <button
                     type="button"
                     onClick={() => handleIncidentStatus(Number(inc.id), 'RESOLVED')}
-                    className="h-8 px-3 border border-[#E2E7E8] hover:border-emerald-700 text-emerald-800 rounded text-xs font-medium"
+                    className="min-h-[40px] sm:h-8 px-3 border border-[#E2E7E8] hover:border-emerald-700 text-emerald-800 rounded text-xs font-medium"
                   >
                     Mark Resolved
                   </button>
@@ -286,29 +301,34 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
             </div>
           ))}
         </div>
+        )
+      ) : inspections.length === 0 ? (
+        <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center text-sm text-[#536675]">
+          No vehicle collection or return inspections logged yet.
+        </div>
       ) : (
         <>
           <div className="md:hidden space-y-2.5">
             {inspections.map((insp) => (
               <div key={String(insp.id)} className="bg-white border border-[#E2E7E8] rounded-md p-3.5 space-y-1.5 text-xs">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-mono-num font-bold text-[#172B3A]">
+                  <div className="min-w-0">
+                    <div className="font-mono-num font-bold text-[#172B3A] break-words">
                       {String(insp.registration_number)} · {String(insp.inspection_type)}
                     </div>
                     <div className="font-mono-num text-[#75818A]">{formatDateTime(String(insp.inspected_at))}</div>
                   </div>
-                  <span className="font-mono-num font-semibold text-[#172B3A]">
+                  <span className="font-mono-num font-semibold text-[#172B3A] shrink-0">
                     {formatNumber(Number(insp.mileage_reading))} km
                   </span>
                 </div>
-                <p className="text-[#202B33]">{String(insp.condition_notes)}</p>
+                <p className="text-[#202B33] break-words">{String(insp.condition_notes)}</p>
                 {Boolean(insp.damage_found) && (
-                  <div className="text-red-700 font-medium">
+                  <div className="text-red-700 font-medium break-words">
                     Damage: {String(insp.damage_description || 'Reported')}
                   </div>
                 )}
-                <div className="pt-2 border-t border-[#E2E7E8] flex items-center justify-between text-[#75818A]">
+                <div className="pt-2 border-t border-[#E2E7E8] flex flex-wrap items-center justify-between gap-2 text-[#75818A]">
                   <span className="font-mono-num">Ref: {String(insp.lease_ref || 'Direct')}</span>
                   <span>Inspector: {String(insp.inspector_name || 'Staff')}</span>
                 </div>
@@ -317,7 +337,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
           </div>
 
           <div className="hidden md:block bg-white border border-[#E2E7E8] rounded-md overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[660px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] text-xs font-semibold text-[#536675]">
                   <th className="py-2.5 px-3.5">Date &amp; Type</th>
@@ -376,7 +396,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                 id="mt-veh"
                 value={mVehicleId}
                 onChange={(e) => setMVehicleId(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 {vehicles.map((v) => (
                   <option key={v.id} value={v.id}>
@@ -393,7 +413,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                 id="mt-type"
                 value={mType}
                 onChange={(e) => setMType(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 <option value="SCHEDULED_SERVICE">Scheduled Service</option>
                 <option value="REPAIR">Workshop Repair</option>
@@ -410,7 +430,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                 value={mTitle}
                 onChange={(e) => setMTitle(e.target.value)}
                 placeholder="e.g. 60,000 km Oil & Filter Service"
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
             <div>
@@ -423,7 +443,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                 required
                 value={mDate}
                 onChange={(e) => setMDate(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div>
@@ -434,17 +454,17 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                 id="mt-st"
                 value={mStatus}
                 onChange={(e) => setMStatus(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 <option value="UPCOMING">Upcoming</option>
                 <option value="IN_PROGRESS">In Progress (Hold Vehicle)</option>
                 <option value="COMPLETED">Completed</option>
               </select>
             </div>
-            {user.role === 'ADMIN' && (
+            {hasSensitiveAccess(user) && (
               <div className="sm:col-span-2">
                 <label htmlFor="mt-cost" className="block text-sm font-medium text-[#202B33] mb-1">
-                  Repair / Service Cost (KSh) — Admin Only
+                  Repair / Service Cost (KSh) — Admin &amp; Support Only
                 </label>
                 <input
                   id="mt-cost"
@@ -452,7 +472,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                   min="0"
                   value={mCostKsh}
                   onChange={(e) => setMCostKsh(e.target.value)}
-                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                  className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
                 />
               </div>
             )}
@@ -465,10 +485,15 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                 rows={2}
                 value={mDesc}
                 onChange={(e) => setMDesc(e.target.value)}
-                className="w-full p-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full p-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
           </div>
+          {vehicles.length === 0 && (
+            <div className="p-3 rounded bg-amber-50 border border-amber-200 text-xs text-amber-900">
+              Register a vehicle in the Vehicle Register before scheduling service or repairs.
+            </div>
+          )}
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
             <button
               type="button"
@@ -477,7 +502,11 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
             >
               Cancel
             </button>
-            <button type="submit" className="h-11 px-5 bg-[#172B3A] text-white rounded-md text-sm font-medium">
+            <button
+              type="submit"
+              disabled={vehicles.length === 0}
+              className="h-11 px-5 bg-[#172B3A] text-white rounded-md text-sm font-medium disabled:opacity-50"
+            >
               Save Record
             </button>
           </div>
@@ -504,7 +533,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                 id="in-veh"
                 value={iVehicleId}
                 onChange={(e) => setIVehicleId(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 {vehicles.map((v) => (
                   <option key={v.id} value={v.id}>
@@ -521,7 +550,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                 id="in-cli"
                 value={iClientId}
                 onChange={(e) => setIClientId(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 <option value="">None / Internal</option>
                 {clients.map((c) => (
@@ -539,7 +568,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                 id="in-type"
                 value={iType}
                 onChange={(e) => setIType(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm bg-white"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm bg-white"
               >
                 <option value="VEHICLE_DAMAGE">Vehicle Damage</option>
                 <option value="TRAFFIC_VIOLATION">Traffic Violation</option>
@@ -559,7 +588,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                 min="0"
                 value={iChargeKsh}
                 onChange={(e) => setIChargeKsh(e.target.value)}
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm font-mono-num"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm font-mono-num"
               />
             </div>
             <div className="sm:col-span-2">
@@ -572,7 +601,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                 required
                 value={iDesc}
                 onChange={(e) => setIDesc(e.target.value)}
-                className="w-full p-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full p-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
             <div className="sm:col-span-2">
@@ -585,7 +614,7 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
                 value={iEvidence}
                 onChange={(e) => setIEvidence(e.target.value)}
                 placeholder="e.g. NTSA citation ref, return inspection report, photo log..."
-                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-sm"
+                className="w-full h-11 px-3 border border-[#E2E7E8] rounded-md text-base sm:text-sm"
               />
             </div>
             <div className="sm:col-span-2 flex items-center gap-2">
@@ -601,6 +630,11 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
               </label>
             </div>
           </div>
+          {vehicles.length === 0 && (
+            <div className="p-3 rounded bg-amber-50 border border-amber-200 text-xs text-amber-900">
+              Register a vehicle in the Vehicle Register before logging an incident.
+            </div>
+          )}
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
             <button
               type="button"
@@ -609,7 +643,11 @@ export function MaintenanceIncidentsPage({ user }: MaintenanceIncidentsPageProps
             >
               Cancel
             </button>
-            <button type="submit" className="h-11 px-5 bg-[#B87948] text-white rounded-md text-sm font-medium">
+            <button
+              type="submit"
+              disabled={vehicles.length === 0}
+              className="h-11 px-5 bg-[#B87948] text-white rounded-md text-sm font-medium disabled:opacity-50"
+            >
               Log Incident
             </button>
           </div>
