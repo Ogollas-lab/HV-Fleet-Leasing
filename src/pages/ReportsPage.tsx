@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Download } from 'lucide-react';
 import type { ChartConfiguration } from 'chart.js';
 import { apiRequest } from '../api/client';
 import type { AuthUser } from '../types';
-import { formatKSh, hasSensitiveAccess } from '../utils/format';
+import { formatDateTime, formatKSh, hasSensitiveAccess } from '../utils/format';
+import { downloadCsvFile, formatPurposeOfHire } from '../utils/journey';
 import { ChartCanvas } from '../components/ChartCanvas';
 import { StatusBadge } from '../components/StatusBadge';
 
@@ -22,6 +24,32 @@ interface ReportsPayload {
       status: string;
       lease_count: number;
       total_leased_days: number;
+    }>;
+    purposeOfHireBreakdown?: Array<{
+      purpose_of_hire: string;
+      lease_count: number;
+      total_leased_days: number;
+    }>;
+    destinationSummary?: Array<{
+      destination: string;
+      lease_count: number;
+      total_leased_days: number;
+    }>;
+    journeyRecords?: Array<{
+      id: number;
+      lease_ref: string;
+      collection_at: string;
+      expected_return_at: string;
+      duration_days: number;
+      status: string;
+      destination: string | null;
+      purpose_of_hire: string | null;
+      purpose_other_detail: string | null;
+      journey_description: string | null;
+      registration_number: string;
+      make: string;
+      model: string;
+      client_name: string;
     }>;
   };
   financialReport: {
@@ -291,6 +319,122 @@ export function ReportsPage({ user }: ReportsPageProps) {
               </div>
               </>
               )}
+            </div>
+          </div>
+
+          {/* Journey & Purpose of Hire Breakdown (All Authorised Users) */}
+          <div className="bg-white border border-[#E2E7E8] rounded-md p-4 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-[#111214]">
+                  Journey Destinations &amp; Purpose of Hire Summary
+                </h3>
+                <p className="text-xs text-[#75818A]">
+                  Operational travel insights across leases in the selected period. Legacy records without captured journey details appear as Not recorded.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={!data.operationalReport.journeyRecords || data.operationalReport.journeyRecords.length === 0}
+                onClick={() => {
+                  const rows = data.operationalReport.journeyRecords || [];
+                  downloadCsvFile(
+                    `dragonkite-journeys-${period.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.csv`,
+                    [
+                      'Lease Ref',
+                      'Vehicle',
+                      'Client',
+                      'Collection',
+                      'Expected Return',
+                      'Duration (Days)',
+                      'Status',
+                      'Destination',
+                      'Purpose of Hire',
+                      'Journey Description',
+                    ],
+                    rows.map((r) => [
+                      r.lease_ref,
+                      `${r.registration_number} (${r.make} ${r.model})`,
+                      r.client_name,
+                      formatDateTime(r.collection_at),
+                      formatDateTime(r.expected_return_at),
+                      r.duration_days,
+                      r.status,
+                      r.destination || 'Not recorded',
+                      formatPurposeOfHire(r.purpose_of_hire, r.purpose_other_detail),
+                      r.journey_description || '',
+                    ])
+                  );
+                }}
+                className="h-9 px-3 border border-[#E2E7E8] bg-[#FAF9F7] hover:bg-white rounded-md text-xs font-medium text-[#111214] inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-45"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span>Export Journeys CSV</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="min-w-0">
+                <h4 className="text-xs font-semibold text-[#536675] uppercase tracking-wider mb-2">
+                  By Purpose of Hire
+                </h4>
+                {!data.operationalReport.purposeOfHireBreakdown ||
+                data.operationalReport.purposeOfHireBreakdown.length === 0 ? (
+                  <p className="text-xs text-[#75818A] py-4">No leases recorded in this period.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-[#E2E7E8] text-[#536675]">
+                          <th className="py-2 pr-3">Purpose of Hire</th>
+                          <th className="py-2 pr-3 text-right">Leases</th>
+                          <th className="py-2 text-right">Leased Days</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#E2E7E8]">
+                        {data.operationalReport.purposeOfHireBreakdown.map((row) => (
+                          <tr key={row.purpose_of_hire}>
+                            <td className="py-2 pr-3 text-[#111214] break-words">{row.purpose_of_hire}</td>
+                            <td className="py-2 pr-3 text-right font-mono-num">{row.lease_count}</td>
+                            <td className="py-2 text-right font-mono-num font-semibold">{row.total_leased_days}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              <div className="min-w-0">
+                <h4 className="text-xs font-semibold text-[#536675] uppercase tracking-wider mb-2">
+                  Top Recorded Destinations
+                </h4>
+                {!data.operationalReport.destinationSummary ||
+                data.operationalReport.destinationSummary.length === 0 ? (
+                  <p className="text-xs text-[#75818A] py-4">No destinations recorded in this period yet.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-[#E2E7E8] text-[#536675]">
+                          <th className="py-2 pr-3">Destination</th>
+                          <th className="py-2 pr-3 text-right">Leases</th>
+                          <th className="py-2 text-right">Leased Days</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#E2E7E8]">
+                        {data.operationalReport.destinationSummary.map((row) => (
+                          <tr key={row.destination}>
+                            <td className="py-2 pr-3 text-[#111214] break-words">{row.destination}</td>
+                            <td className="py-2 pr-3 text-right font-mono-num">{row.lease_count}</td>
+                            <td className="py-2 text-right font-mono-num font-semibold">{row.total_leased_days}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 

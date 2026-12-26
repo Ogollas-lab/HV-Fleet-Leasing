@@ -81,6 +81,7 @@ export interface AuthUser {
   mustChangePassword?: boolean;
   mfaEnabled?: boolean;
   sessionVersion?: number;
+  suspendedUntil?: string | null;
   supportSession?: SupportSessionInfo | null;
 }
 
@@ -159,6 +160,10 @@ export interface BookingRecord {
   status: 'ENQUIRY' | 'CONFIRMED' | 'CANCELLED' | 'CONVERTED';
   assigned_employee: string | null;
   notes: string | null;
+  destination?: string | null;
+  purpose_of_hire?: string | null;
+  purpose_other_detail?: string | null;
+  journey_description?: string | null;
   client_name: string;
   client_phone: string;
   registration_number: string;
@@ -191,6 +196,10 @@ export interface LeaseRecord {
   collection_mileage: number;
   return_mileage: number | null;
   inspection_completed: number;
+  destination?: string | null;
+  purpose_of_hire?: string | null;
+  purpose_other_detail?: string | null;
+  journey_description?: string | null;
   client_name: string;
   client_phone: string;
   registration_number: string;
@@ -244,6 +253,18 @@ export interface NotificationRecord {
   message: string;
   entity_type: string;
   entity_id: number;
+  is_read: number;
+  created_at: string;
+}
+
+export interface SecurityNotificationRecord {
+  id: number;
+  user_id: number;
+  severity: 'INFO' | 'WARNING' | 'CRITICAL';
+  event_type: string;
+  title: string;
+  message: string;
+  actor_username: string | null;
   is_read: number;
   created_at: string;
 }

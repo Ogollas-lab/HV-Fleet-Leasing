@@ -95,6 +95,7 @@ const HELP_SECTIONS: HelpSection[] = [
           'Enter the Collection Date & Time.',
           'Enter the Expected Return Date & Time.',
           'Enter the Agreed Charge (KSh) for the rental period and choose Confirmed Reservation or Tentative Enquiry.',
+          'Complete the Journey Information section: enter the Destination (one or multiple locations), select the Purpose of Hire (and specify details if choosing Other), plus any optional journey instructions.',
           'Review all booking details and click Save Booking.',
         ],
       },
@@ -143,7 +144,7 @@ const HELP_SECTIONS: HelpSection[] = [
           'Open Bookings & Leases and select the Bookings & Enquiries tab.',
           'Find the client’s CONFIRMED reservation.',
           'Click Collect & Activate to open the handover form (or Direct Collection / Lease for a walk-in without a prior booking).',
-          'Confirm the collection odometer mileage, collection inspection condition notes, and applicable lease terms, then save to activate the lease.',
+          'Verify the Journey Information (automatically carried forward from the booking, or entered fresh for direct leases), confirm collection odometer mileage, inspection condition notes, and applicable lease terms, then save to activate the lease.',
         ],
       },
     ],
@@ -529,7 +530,9 @@ export function HelpSupportPage({ user, onNavigate }: HelpSupportPageProps) {
             const isOpen = isSearching || openIds.includes(section.id);
             const canUseQuickLink =
               section.quickLink &&
-              (!section.quickLink.adminOnly || user.role === 'ADMIN' || Boolean(user.supportSession));
+              (!section.quickLink.adminOnly ||
+                user.role === 'ADMIN' ||
+                user.role === 'PLATFORM_DEVELOPER');
 
             return (
               <article

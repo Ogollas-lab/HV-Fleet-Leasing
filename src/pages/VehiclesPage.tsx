@@ -3,6 +3,7 @@ import { Plus, ArrowLeft, ShieldCheck } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import type { AuthUser, VehicleCategory, VehicleRecord, VehicleStatus } from '../types';
 import { formatDate, formatDateTime, formatKSh, formatNumber, hasPerm, hasSensitiveAccess } from '../utils/format';
+import { formatPurposeOfHire } from '../utils/journey';
 import { StatusBadge } from '../components/StatusBadge';
 import { VehicleIllustration } from '../components/VehicleIllustration';
 import { Modal } from '../components/Modal';
@@ -384,19 +385,53 @@ export function VehiclesPage({ user, globalSearch }: VehiclesPageProps) {
                 ) : (
                   <div className="divide-y divide-[#E2E7E8]">
                     {detail.leases.map((l) => (
-                      <div key={String(l.id)} className="py-2 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-                        <div>
-                          <div className="flex items-center gap-2">
+                      <div key={String(l.id)} className="py-2 text-xs flex flex-col sm:flex-row sm:items-start justify-between gap-1.5">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="font-mono-num font-semibold text-[#172B3A]">{String(l.lease_ref)}</span>
                             <StatusBadge status={String(l.status)} />
                           </div>
-                          <div className="text-[#536675] mt-0.5">
+                          <div className="text-[#536675] mt-0.5 break-words">
                             Client: {String(l.client_name)} · {formatDate(String(l.collection_at))} to{' '}
                             {formatDate(String(l.expected_return_at))}
                           </div>
+                          <div className="text-[#111214] mt-0.5 break-words">
+                            <span className="text-[#6C707A]">Destination: </span>
+                            {l.destination ? String(l.destination) : 'Not recorded'}
+                            <span className="text-[#6C707A]"> · Purpose of Hire: </span>
+                            {formatPurposeOfHire(
+                              l.purpose_of_hire as string | null | undefined,
+                              l.purpose_other_detail as string | null | undefined
+                            )}
+                          </div>
                         </div>
-                        <div className="font-mono-num font-medium text-[#172B3A]">
+                        <div className="font-mono-num font-medium text-[#172B3A] shrink-0">
                           {formatKSh(Number(l.agreed_charge_cents))}
+                        </div>
+                      </div>
+                    ))}
+                    {detail.bookings.map((bk) => (
+                      <div key={`b-${String(bk.id)}`} className="py-2 text-xs flex flex-col sm:flex-row sm:items-start justify-between gap-1.5">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono-num font-semibold text-[#172B3A]">{String(bk.booking_ref)}</span>
+                            <StatusBadge status={String(bk.status)} />
+                          </div>
+                          <div className="text-[#536675] mt-0.5 break-words">
+                            Booking · Client: {String(bk.client_name)} · {formatDate(String(bk.collection_at))}
+                          </div>
+                          <div className="text-[#111214] mt-0.5 break-words">
+                            <span className="text-[#6C707A]">Destination: </span>
+                            {bk.destination ? String(bk.destination) : 'Not recorded'}
+                            <span className="text-[#6C707A]"> · Purpose of Hire: </span>
+                            {formatPurposeOfHire(
+                              bk.purpose_of_hire as string | null | undefined,
+                              bk.purpose_other_detail as string | null | undefined
+                            )}
+                          </div>
+                        </div>
+                        <div className="font-mono-num font-medium text-[#172B3A] shrink-0">
+                          {formatKSh(Number(bk.agreed_charge_cents))}
                         </div>
                       </div>
                     ))}

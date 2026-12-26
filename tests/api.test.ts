@@ -554,6 +554,8 @@ describe('Dragonkite Kenya Ltd — Dragon Kite Management System Production Inte
         expectedReturnAt: new Date(Date.now() + 8 * 86400000).toISOString(),
         agreedChargeKsh: 30000,
         status: 'CONFIRMED',
+        destination: 'Nairobi CBD',
+        purposeOfHire: 'Business / Corporate Travel',
       },
     });
     assert.equal(b1.status, 201);
@@ -567,6 +569,8 @@ describe('Dragonkite Kenya Ltd — Dragon Kite Management System Production Inte
         expectedReturnAt: new Date(Date.now() + 9 * 86400000).toISOString(),
         agreedChargeKsh: 30000,
         status: 'CONFIRMED',
+        destination: 'Naivasha',
+        purposeOfHire: 'Tourism / Safari',
       },
     });
     assert.equal(bOverlap.status, 409);
@@ -611,6 +615,8 @@ describe('Dragonkite Kenya Ltd — Dragon Kite Management System Production Inte
         expectedReturnAt: new Date(Date.now() + 12 * 86400000).toISOString(),
         agreedChargeKsh: 16000,
         status: 'CONFIRMED',
+        destination: 'Kisumu',
+        purposeOfHire: 'Personal Use',
       },
     });
     assert.equal(bMaint.status, 409);
@@ -647,6 +653,8 @@ describe('Dragonkite Kenya Ltd — Dragon Kite Management System Production Inte
         agreedChargeKsh: 20000,
         collectionMileage: 30000,
         conditionNotes: 'Clean collection condition.',
+        destination: 'Nairobi to Mombasa',
+        purposeOfHire: 'Chauffeur Services',
       },
     });
     assert.equal(leaseRes.status, 201);
@@ -778,6 +786,8 @@ describe('Dragonkite Kenya Ltd — Dragon Kite Management System Production Inte
         agreedChargeKsh: 15000,
         collectionMileage: 30450,
         conditionNotes: 'Clean dispatch.',
+        destination: 'JKIA Airport',
+        purposeOfHire: 'Airport Transfer',
       },
     });
     assert.equal(lease2.status, 201);
@@ -896,6 +906,7 @@ describe('Dragonkite Kenya Ltd — Dragon Kite Management System Production Inte
     const empPortalDev = new ApiSession(apiBase);
     const viaEmpLogin = await empPortalDev.login('  stevedev  ', DEV_PASS, 'EMPLOYEE');
     assert.equal(viaEmpLogin.status, 200);
+    assert.equal(viaEmpLogin.data.loginPortal, 'EMPLOYEE');
     const empPortalUser = viaEmpLogin.data.user as { role: string; username: string; password_hash?: string };
     assert.equal(empPortalUser.role, 'PLATFORM_DEVELOPER');
     assert.equal(empPortalUser.username, 'SteveDev');
@@ -920,6 +931,7 @@ describe('Dragonkite Kenya Ltd — Dragon Kite Management System Production Inte
     const adminPortalDev = new ApiSession(apiBase);
     const viaAdminLogin = await adminPortalDev.login('SteveDev', DEV_PASS, 'ADMIN');
     assert.equal(viaAdminLogin.status, 200);
+    assert.equal(viaAdminLogin.data.loginPortal, 'ADMIN');
     const adminPortalUser = viaAdminLogin.data.user as { role: string; username: string; password_hash?: string };
     assert.equal(adminPortalUser.role, 'PLATFORM_DEVELOPER');
     assert.equal(adminPortalUser.username, 'SteveDev');
@@ -927,9 +939,10 @@ describe('Dragonkite Kenya Ltd — Dragon Kite Management System Production Inte
     assert.equal((await adminPortalDev.request('/platform/overview')).status, 200);
     assert.equal((await adminPortalDev.request('/auth/logout', { method: 'POST' })).status, 200);
 
-    // SteveDev signs into /developer-access portal cleanly
+    // SteveDev signs into /system-management (/developer-access alias) portal cleanly
     const devLogin = await steveDev.login('SteveDev', DEV_PASS, 'PLATFORM_DEVELOPER');
     assert.equal(devLogin.status, 200);
+    assert.equal(devLogin.data.loginPortal, 'PLATFORM_DEVELOPER');
     assert.equal((devLogin.data.user as { role: string }).role, 'PLATFORM_DEVELOPER');
 
     // Enroll TOTP MFA on SteveDev account
@@ -968,25 +981,23 @@ describe('Dragonkite Kenya Ltd — Dragon Kite Management System Production Inte
     );
     assert.equal(mfaOk.status, 200);
 
-    // Outside support session: can see platform overview, audit logs, and diagnostics; BLOCKED from operational/finance data
+    // Full unrestricted Super Admin access: can see platform overview, audit logs, governance, dashboard financials, finance, contracts, and vehicles directly
     const overviewRes = await steveDev.request<{ orgUsers: Array<Record<string, unknown>> }>('/platform/overview');
     assert.equal(overviewRes.status, 200);
     assert.equal(overviewRes.data.orgUsers.some((u) => 'password_hash' in u), false);
     assert.equal((await steveDev.request('/audit-logs')).status, 200);
     assert.equal((await steveDev.request('/governance/rbac')).status, 200);
 
-    const dashNoSupport = await steveDev.request<{ financialSummary?: unknown; technicalSummary?: unknown }>('/dashboard');
-    assert.equal(dashNoSupport.status, 200);
-    assert.ok(dashNoSupport.data.technicalSummary);
-    assert.equal(dashNoSupport.data.financialSummary, undefined);
+    const dashSuper = await steveDev.request<{ financialSummary?: unknown; technicalSummary?: unknown }>('/dashboard');
+    assert.equal(dashSuper.status, 200);
+    assert.ok(dashSuper.data.technicalSummary);
+    assert.ok(dashSuper.data.financialSummary);
 
-    const noSupportFin = await steveDev.request<Record<string, unknown>>('/finance/overview');
-    assert.equal(noSupportFin.status, 403);
-    assert.equal(noSupportFin.data.code, 'SUPPORT_ACCESS_REASON_REQUIRED');
-    assert.equal((await steveDev.request('/contracts')).status, 403);
-    assert.equal((await steveDev.request('/vehicles')).status, 403);
+    assert.equal((await steveDev.request('/finance/overview')).status, 200);
+    assert.equal((await steveDev.request('/contracts')).status, 200);
+    assert.equal((await steveDev.request('/vehicles')).status, 200);
 
-    // Start READ_ONLY support session -> unlocks inspection + blocks mutations + logs audit event
+    // Optional READ_ONLY support audit session still blocks writes when explicitly enabled
     const roSession = await steveDev.request<{ supportSession: { mode: string } }>('/platform/support-access', {
       method: 'POST',
       body: {
@@ -1003,7 +1014,7 @@ describe('Dragonkite Kenya Ltd — Dragon Kite Management System Production Inte
     assert.equal((await steveDev.request('/contracts?scope=OWNER_AGREEMENT')).status, 200);
     assert.equal((await steveDev.request('/vehicles')).status, 200);
 
-    // READ_ONLY blocks mutations cleanly
+    // READ_ONLY blocks mutations cleanly while active
     const roWriteBlock = await steveDev.request<Record<string, unknown>>('/finance/expenses', {
       method: 'POST',
       body: {
@@ -1017,7 +1028,7 @@ describe('Dragonkite Kenya Ltd — Dragon Kite Management System Production Inte
     assert.equal(roWriteBlock.status, 403);
     assert.equal(roWriteBlock.data.code, 'SUPPORT_READ_ONLY_MODE');
 
-    // Escalate to FULL_TROUBLESHOOTING -> operational/governance view & mutation allowed, then revoke
+    // Escalate to FULL_TROUBLESHOOTING, then revoke -> full unrestricted Super Admin access remains active
     const fullSession = await steveDev.request<{ supportSession: { mode: string } }>('/platform/support-access', {
       method: 'POST',
       body: {
@@ -1030,7 +1041,7 @@ describe('Dragonkite Kenya Ltd — Dragon Kite Management System Production Inte
     assert.equal(fullSession.data.supportSession.mode, 'FULL_TROUBLESHOOTING');
 
     assert.equal((await steveDev.request('/platform/support-access/revoke', { method: 'POST' })).status, 200);
-    assert.equal((await steveDev.request('/finance/overview')).status, 403);
+    assert.equal((await steveDev.request('/finance/overview')).status, 200);
 
     // Audit trail recorded logins via EMPLOYEE/ADMIN portals + support session + sensitive access
     const auditLogs = await steveDev.request<{ logs: Array<{ action: string; context_note?: string }> }>('/audit-logs?limit=100');
@@ -1237,10 +1248,9 @@ describe('Dragonkite Kenya Ltd — Dragon Kite Management System Production Inte
       403
     );
 
-    // 2. Platform Developer without support session blocked from /users (403 SUPPORT_ACCESS_REASON_REQUIRED)
-    const devNoSupportUsers = await steveDev.request<Record<string, unknown>>('/users');
-    assert.equal(devNoSupportUsers.status, 403);
-    assert.equal(devNoSupportUsers.data.code, 'SUPPORT_ACCESS_REASON_REQUIRED');
+    // 2. Super Admin has direct access to /users; optional READ_ONLY session still blocks POST /users
+    const devDirectUsers = await steveDev.request<Record<string, unknown>>('/users');
+    assert.equal(devDirectUsers.status, 200);
 
     // Start READ_ONLY support session -> GET /users allowed, POST /users blocked (SUPPORT_READ_ONLY_MODE)
     assert.equal(
@@ -1464,5 +1474,598 @@ describe('Dragonkite Kenya Ltd — Dragon Kite Management System Production Inte
     const serializedAudit = JSON.stringify(staffAuditRes.data.logs);
     assert.equal(serializedAudit.includes(staffManualPass), false);
     assert.equal(serializedAudit.includes(resetTempPass), false);
+  });
+
+  it('12. Destination & Purpose of Hire: validation, carry-forward, filtering, audit edits, legacy NULL safety & reports', async () => {
+    const vRes = await admin.request<{ id: number }>('/vehicles', {
+      method: 'POST',
+      body: {
+        registrationNumber: 'KDS 909J',
+        make: 'Toyota',
+        model: 'Alphard',
+        year: 2023,
+        vinOrChassis: 'LIVEVIN909J012',
+        category: 'Van',
+        color: 'White',
+        currentMileage: 18000,
+        dailyRateKsh: 14000,
+        insuranceProvider: 'Jubilee',
+        insurancePolicyNumber: 'JUB-909J',
+        insuranceExpiryDate: '2027-12-01',
+        nextServiceDate: '2027-06-01',
+      },
+    });
+    assert.equal(vRes.status, 201);
+    const journeyVehId = vRes.data.id;
+
+    const colAt = new Date(Date.now() + 2 * 86400000).toISOString();
+    const retAt = new Date(Date.now() + 5 * 86400000).toISOString();
+
+    // 1. Booking missing destination -> 400
+    const missingDest = await employee.request<{ error: string }>('/bookings', {
+      method: 'POST',
+      body: {
+        clientId: client1Id,
+        vehicleId: journeyVehId,
+        collectionAt: colAt,
+        expectedReturnAt: retAt,
+        agreedChargeKsh: 42000,
+        status: 'CONFIRMED',
+        purposeOfHire: 'Tourism / Safari',
+      },
+    });
+    assert.equal(missingDest.status, 400);
+    assert.match(missingDest.data.error, /destination/i);
+
+    // 2. Booking missing purpose -> 400
+    const missingPurpose = await employee.request<{ error: string }>('/bookings', {
+      method: 'POST',
+      body: {
+        clientId: client1Id,
+        vehicleId: journeyVehId,
+        collectionAt: colAt,
+        expectedReturnAt: retAt,
+        agreedChargeKsh: 42000,
+        status: 'CONFIRMED',
+        destination: 'Naivasha, Nakuru',
+      },
+    });
+    assert.equal(missingPurpose.status, 400);
+    assert.match(missingPurpose.data.error, /purpose/i);
+
+    // 3. Purpose "Other" without specification -> 400
+    const otherMissingDetail = await employee.request<{ error: string }>('/bookings', {
+      method: 'POST',
+      body: {
+        clientId: client1Id,
+        vehicleId: journeyVehId,
+        collectionAt: colAt,
+        expectedReturnAt: retAt,
+        agreedChargeKsh: 42000,
+        status: 'CONFIRMED',
+        destination: 'Eldoret',
+        purposeOfHire: 'Other',
+      },
+    });
+    assert.equal(otherMissingDetail.status, 400);
+    assert.match(otherMissingDetail.data.error, /specify/i);
+
+    // Invalid purpose string -> 400
+    const invalidPurpose = await employee.request('/bookings', {
+      method: 'POST',
+      body: {
+        clientId: client1Id,
+        vehicleId: journeyVehId,
+        collectionAt: colAt,
+        expectedReturnAt: retAt,
+        agreedChargeKsh: 42000,
+        status: 'CONFIRMED',
+        destination: 'Eldoret',
+        purposeOfHire: 'UnknownCategory',
+      },
+    });
+    assert.equal(invalidPurpose.status, 400);
+
+    // Direct lease missing journey fields -> 400
+    const directMissing = await employee.request('/leases/activate', {
+      method: 'POST',
+      body: {
+        clientId: client1Id,
+        vehicleId: journeyVehId,
+        expectedReturnAt: retAt,
+        agreedChargeKsh: 42000,
+        collectionMileage: 18000,
+        conditionNotes: 'Direct handover attempt.',
+      },
+    });
+    assert.equal(directMissing.status, 400);
+
+    // Valid booking with multi-destination + Other + description
+    const validBooking = await employee.request<{ id: number; bookingRef: string }>('/bookings', {
+      method: 'POST',
+      body: {
+        clientId: client1Id,
+        vehicleId: journeyVehId,
+        collectionAt: colAt,
+        expectedReturnAt: retAt,
+        agreedChargeKsh: 42000,
+        status: 'CONFIRMED',
+        destination: 'Nairobi CBD, Naivasha, Nanyuki',
+        purposeOfHire: 'Other',
+        purposeOtherDetail: 'Film crew location scouting',
+        journeyDescription: 'Early 05:30 pickup at Westlands; chauffeur requested.',
+      },
+    });
+    assert.equal(validBooking.status, 201);
+
+    // 4. Booking-to-lease conversion automatically carries forward all journey fields
+    const convertedLease = await employee.request<{ id: number; leaseRef: string }>('/leases/activate', {
+      method: 'POST',
+      body: {
+        bookingId: validBooking.data.id,
+        collectionMileage: 18000,
+        conditionNotes: 'Verified clean at handover.',
+      },
+    });
+    assert.equal(convertedLease.status, 201);
+
+    const leasesFiltered = await employee.request<{
+      leases: Array<{
+        id: number;
+        destination: string | null;
+        purpose_of_hire: string | null;
+        purpose_other_detail: string | null;
+        journey_description: string | null;
+      }>;
+    }>(`/leases?destination=Naivasha&purposeOfHire=Other&vehicleId=${journeyVehId}`);
+    assert.equal(leasesFiltered.status, 200);
+    const carried = leasesFiltered.data.leases.find((l) => l.id === convertedLease.data.id);
+    assert.ok(carried);
+    assert.equal(carried.destination, 'Nairobi CBD, Naivasha, Nanyuki');
+    assert.equal(carried.purpose_of_hire, 'Other');
+    assert.equal(carried.purpose_other_detail, 'Film crew location scouting');
+    assert.equal(carried.journey_description, 'Early 05:30 pickup at Westlands; chauffeur requested.');
+
+    // 5. Updating journey fields via PATCH succeeds and writes audit trail
+    const patchEmptyDest = await employee.request(`/leases/${convertedLease.data.id}`, {
+      method: 'PATCH',
+      body: { destination: '' },
+    });
+    assert.equal(patchEmptyDest.status, 400);
+
+    const patchRes = await employee.request(`/leases/${convertedLease.data.id}`, {
+      method: 'PATCH',
+      body: {
+        destination: 'Nairobi CBD, Naivasha, Nanyuki, Meru',
+        purposeOfHire: 'Wedding / Event',
+        journeyDescription: 'Extended stop in Meru added.',
+      },
+    });
+    assert.equal(patchRes.status, 200);
+
+    const leaseAudit = await admin.request<{ logs: Array<{ action: string; before_json: string | null; after_json: string | null }> }>(
+      `/audit-logs?entityType=LEASE&entityId=${convertedLease.data.id}`
+    );
+    assert.equal(leaseAudit.status, 200);
+    const journeyLog = leaseAudit.data.logs.find((l) => l.action === 'LEASE_JOURNEY_UPDATED');
+    assert.ok(journeyLog);
+    assert.ok(journeyLog.after_json?.includes('Wedding / Event'));
+    assert.ok(journeyLog.after_json?.includes('Meru'));
+
+    // 6. Vehicle dossier and Reports expose Journey & Purpose of Hire breakdown
+    const vehDossier = await employee.request<{
+      leases: Array<{ id: number; destination: string | null; purpose_of_hire: string | null }>;
+      bookings: Array<{ id: number; destination: string | null; purpose_of_hire: string | null }>;
+    }>(`/vehicles/${journeyVehId}`);
+    assert.equal(vehDossier.status, 200);
+    assert.equal(vehDossier.data.leases[0].purpose_of_hire, 'Wedding / Event');
+    assert.equal(vehDossier.data.bookings[0].destination, 'Nairobi CBD, Naivasha, Nanyuki');
+
+    const repRes = await admin.request<{
+      operationalReport: {
+        purposeOfHireBreakdown: Array<{ purpose_of_hire: string; lease_count: number }>;
+        destinationSummary: Array<{ destination: string; lease_count: number }>;
+        journeyRecords: Array<{ id: number; destination: string | null; purpose_of_hire: string | null }>;
+      };
+    }>('/reports?period=ALL');
+    assert.equal(repRes.status, 200);
+    assert.ok(repRes.data.operationalReport.purposeOfHireBreakdown.some((r) => r.purpose_of_hire === 'Wedding / Event'));
+    assert.ok(repRes.data.operationalReport.destinationSummary.some((d) => d.destination.includes('Meru')));
+    assert.ok(repRes.data.operationalReport.journeyRecords.some((jr) => jr.id === convertedLease.data.id));
+  });
+
+  it('13. Unified Login, DB-Backed Lockout, Duplicate Super Admin Protection & Password Recovery', async () => {
+    const db = getDb();
+
+    // 1. Unified login without portal succeeds for EMPLOYEE, ADMIN, and PLATFORM_DEVELOPER (SteveDev)
+    const unifiedEmp = await new ApiSession(apiBase).request<{ user: { role: string } }>('/auth/login', {
+      method: 'POST',
+      body: { username: 'ops_officer', password: EMP_NEW_PASS },
+    });
+    assert.equal(unifiedEmp.status, 200);
+    assert.equal(unifiedEmp.data.user.role, 'EMPLOYEE');
+
+    const unifiedAdmin = await new ApiSession(apiBase).request<{ user: { role: string } }>('/auth/login', {
+      method: 'POST',
+      body: { username: 'director_admin', password: ADMIN_PASS },
+    });
+    assert.equal(unifiedAdmin.status, 200);
+    assert.equal(unifiedAdmin.data.user.role, 'ADMIN');
+
+    const unifiedDev = await new ApiSession(apiBase).request<{ user: { role: string; username: string } }>('/auth/login', {
+      method: 'POST',
+      body: { username: 'stevedev', password: DEV_PASS, mfaCode: generateTotpCode(steveTotpSecret) },
+    });
+    assert.equal(unifiedDev.status, 200);
+    assert.equal(unifiedDev.data.user.role, 'PLATFORM_DEVELOPER');
+    assert.equal(unifiedDev.data.user.username, 'SteveDev');
+
+    // 2. Duplicate Super Admin creation blocked both by API and by DB partial unique index
+    const dupDevApi = await admin.request('/users', {
+      method: 'POST',
+      body: {
+        username: 'SteveDev',
+        fullName: 'Impersonator',
+        email: 'fake@dragonkite.co.ke',
+        role: 'PLATFORM_DEVELOPER',
+        generateTemporaryPassword: true,
+      },
+    });
+    assert.equal(dupDevApi.status, 403);
+
+    const steveRow = await db.queryOne<{ id: number }>(
+      "SELECT id FROM users WHERE role = 'PLATFORM_DEVELOPER' LIMIT 1"
+    );
+    assert.ok(steveRow);
+    // Ordinary Admin cannot modify, deactivate, or reset SteveDev
+    assert.equal(
+      (await admin.request(`/users/${steveRow.id}`, { method: 'PATCH', body: { isActive: false } })).status,
+      403
+    );
+    assert.equal(
+      (await admin.request(`/users/${steveRow.id}/reset-password`, { method: 'POST', body: { generateTemporaryPassword: true } })).status,
+      403
+    );
+
+    // 3. DB-backed brute-force lockout persists after 5 consecutive wrong password attempts
+    const lockoutUser = 'lockout_probe';
+    const lockoutInitPass = 'ProbeInit!2026#11';
+    const createProbe = await admin.request<{ id: number }>('/users', {
+      method: 'POST',
+      body: {
+        username: lockoutUser,
+        fullName: 'Lockout Probe',
+        email: 'lockout@dragonkite.co.ke',
+        role: 'EMPLOYEE',
+        generateTemporaryPassword: false,
+        password: lockoutInitPass,
+      },
+    });
+    assert.equal(createProbe.status, 201);
+
+    for (let i = 0; i < 4; i += 1) {
+      const bad = await anon.request('/auth/login', {
+        method: 'POST',
+        body: { username: lockoutUser, password: 'WrongPassword!123' },
+      });
+      assert.equal(bad.status, 401);
+    }
+    const fifthFail = await anon.request('/auth/login', {
+      method: 'POST',
+      body: { username: lockoutUser, password: 'WrongPassword!123' },
+    });
+    assert.equal(fifthFail.status, 429);
+
+    const lockedRow = await db.queryOne<{ failed_login_attempts: number; locked_until: string | null }>(
+      'SELECT failed_login_attempts, locked_until FROM users WHERE id = ?',
+      createProbe.data.id
+    );
+    assert.equal(Number(lockedRow?.failed_login_attempts), 5);
+    assert.ok(lockedRow?.locked_until);
+
+    // Even valid password is blocked with 429 while DB lock is active
+    const blockedValid = await anon.request('/auth/login', {
+      method: 'POST',
+      body: { username: lockoutUser, password: lockoutInitPass },
+    });
+    assert.equal(blockedValid.status, 429);
+
+    // 4. Non-enumerating forgot-password returns identical generic response for existing and non-existing users
+    const forgotReal = await anon.request<{ ok: boolean; message: string; token?: string }>('/auth/forgot-password', {
+      method: 'POST',
+      body: { identifier: 'lockout@dragonkite.co.ke' },
+    });
+    const forgotFake = await anon.request<{ ok: boolean; message: string; token?: string }>('/auth/forgot-password', {
+      method: 'POST',
+      body: { identifier: 'nobody@dragonkite.co.ke' },
+    });
+    assert.equal(forgotReal.status, 200);
+    assert.equal(forgotFake.status, 200);
+    assert.equal(forgotReal.data.message, forgotFake.data.message);
+    assert.equal(forgotReal.data.token, undefined);
+
+    // Verify stored token is hashed (never plaintext) and complete reset flow clears lockout + revokes old sessions
+    const { rawToken, tokenHash } = await import('../server/security.ts').then((m) => m.generatePasswordResetToken());
+    await db.run(
+      'INSERT INTO password_reset_tokens (user_id, token_hash, expires_at, requested_ip) VALUES (?, ?, ?, ?)',
+      createProbe.data.id,
+      tokenHash,
+      new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+      '127.0.0.1'
+    );
+
+    const recoveredPass = 'ProbeRecovered!2026#99';
+    const resetOk = await anon.request<{ ok: boolean }>('/auth/reset-password', {
+      method: 'POST',
+      body: { token: rawToken, newPassword: recoveredPass },
+    });
+    assert.equal(resetOk.status, 200);
+
+    // Reusing the same single-use token must fail
+    const resetReuse = await anon.request('/auth/reset-password', {
+      method: 'POST',
+      body: { token: rawToken, newPassword: 'AnotherStrong!2026#88' },
+    });
+    assert.equal(resetReuse.status, 400);
+
+    // Lockout was cleared and login works immediately with the recovered password
+    const loginAfterReset = await new ApiSession(apiBase).request<{ user: { mustChangePassword: boolean } }>('/auth/login', {
+      method: 'POST',
+      body: { username: lockoutUser, password: recoveredPass },
+    });
+    assert.equal(loginAfterReset.status, 200);
+    assert.equal(loginAfterReset.data.user.mustChangePassword, false);
+  });
+
+  it('14. Super Admin Account Management, Suspension, Global Logout, Security Notifications & DB Triggers', async () => {
+    const db = getDb();
+
+    // Re-authenticate SteveDev cleanly with MFA
+    const steve = new ApiSession(apiBase);
+    const steveLogin = await steve.request<{ user: { role: string; username: string } }>('/auth/login', {
+      method: 'POST',
+      body: { username: 'SteveDev', password: DEV_PASS, mfaCode: generateTotpCode(steveTotpSecret) },
+    });
+    assert.equal(steveLogin.status, 200);
+    assert.equal(steveLogin.data.user.role, 'PLATFORM_DEVELOPER');
+
+    const steveRow = await db.queryOne<{ id: number }>(
+      "SELECT id FROM users WHERE role = 'PLATFORM_DEVELOPER' LIMIT 1"
+    );
+    assert.ok(steveRow);
+
+    // 1. Database-level protection triggers block direct SQL tampering on SteveDev
+    await assert.rejects(async () => {
+      await db.run('DELETE FROM users WHERE id = ?', steveRow.id);
+    }, /Super Admin/i);
+    await assert.rejects(async () => {
+      await db.run("UPDATE users SET role = 'ADMIN' WHERE id = ?", steveRow.id);
+    }, /Super Admin/i);
+    await assert.rejects(async () => {
+      await db.run('UPDATE users SET is_active = 0 WHERE id = ?', steveRow.id);
+    }, /Super Admin/i);
+    await assert.rejects(async () => {
+      await db.run('UPDATE users SET suspended_until = ? WHERE id = ?', new Date(Date.now() + 86400000).toISOString(), steveRow.id);
+    }, /Super Admin/i);
+
+    // 2. Super Admin creates a new ADMIN with auto-generated temporary password
+    const newAdminRes = await steve.request<{
+      ok: boolean;
+      id: number;
+      username: string;
+      role: string;
+      mustChangePassword: boolean;
+      temporaryPassword: string;
+    }>('/platform/users', {
+      method: 'POST',
+      body: {
+        username: 'ops_admin_sa',
+        fullName: 'Ops Admin Initial',
+        email: 'ops_admin_sa@dragonkite.co.ke',
+        role: 'ADMIN',
+        generateTemporaryPassword: true,
+      },
+    });
+    assert.equal(newAdminRes.status, 201);
+    assert.equal(newAdminRes.data.role, 'ADMIN');
+    assert.equal(newAdminRes.data.mustChangePassword, true);
+    assert.ok(newAdminRes.data.temporaryPassword);
+    const saAdminId = newAdminRes.data.id;
+
+    // Duplicate Super Admin via /platform/users is blocked
+    const dupSaRes = await steve.request('/platform/users', {
+      method: 'POST',
+      body: {
+        username: 'another_sa',
+        fullName: 'Second SA',
+        email: 'sa2@dragonkite.co.ke',
+        role: 'PLATFORM_DEVELOPER',
+        generateTemporaryPassword: true,
+      },
+    });
+    assert.equal(dupSaRes.status, 403);
+
+    // 3. New Admin logs in with temp password, rotates password, updates own profile; SteveDev unaffected
+    const saAdmin = new ApiSession(apiBase);
+    const firstAdminLogin = await saAdmin.request<{ user: { mustChangePassword: boolean } }>('/auth/login', {
+      method: 'POST',
+      body: { username: 'ops_admin_sa', password: newAdminRes.data.temporaryPassword, portal: 'ADMIN' },
+    });
+    assert.equal(firstAdminLogin.status, 200);
+    assert.equal(firstAdminLogin.data.user.mustChangePassword, true);
+
+    const saAdminPass1 = 'OpsAdmin!2026#Alpha';
+    const changePwRes = await saAdmin.request<{ user: { mustChangePassword: boolean } }>('/auth/change-password', {
+      method: 'POST',
+      body: { currentPassword: newAdminRes.data.temporaryPassword, newPassword: saAdminPass1 },
+    });
+    assert.equal(changePwRes.status, 200);
+    assert.equal(changePwRes.data.user.mustChangePassword, false);
+
+    // Self-service profile update succeeds (cannot escalate role)
+    const profileRes = await saAdmin.request<{ ok: boolean; user: { fullName: string; role: string } }>('/auth/profile', {
+      method: 'PATCH',
+      body: { fullName: 'Ops Admin Updated', email: 'ops_admin_sa@dragonkite.co.ke', role: 'PLATFORM_DEVELOPER' },
+    });
+    assert.equal(profileRes.status, 200);
+    assert.equal(profileRes.data.user.fullName, 'Ops Admin Updated');
+    assert.equal(profileRes.data.user.role, 'ADMIN');
+
+    // SteveDev remains fully accessible after Admin password & profile updates
+    assert.equal((await steve.request('/platform/overview')).status, 200);
+
+    // 4. Ordinary Admin & Employee cannot access /platform/* endpoints or touch SteveDev
+    assert.equal((await saAdmin.request('/platform/overview')).status, 403);
+    assert.equal((await saAdmin.request('/platform/sessions/revoke-all', { method: 'POST', body: { confirmGlobalLogout: true, reason: 'Attempt' } })).status, 403);
+    assert.equal((await saAdmin.request(`/users/${steveRow.id}`, { method: 'PATCH', body: { isActive: false } })).status, 403);
+    assert.equal((await employee.request('/platform/overview')).status, 403);
+    assert.equal((await employee.request('/users')).status, 403);
+
+    // 5. Super Admin resets Admin password -> invalidates active session, sends notification, forces rotation
+    const resetSaAdmin = await steve.request<{ ok: boolean; temporaryPassword: string }>(
+      `/platform/users/${saAdminId}/reset-password`,
+      { method: 'POST', body: { generateTemporaryPassword: true } }
+    );
+    assert.equal(resetSaAdmin.status, 200);
+    assert.ok(resetSaAdmin.data.temporaryPassword);
+    assert.equal((await saAdmin.request('/dashboard')).status, 401);
+
+    const saAdminReLogin = await saAdmin.request<{ user: { mustChangePassword: boolean } }>('/auth/login', {
+      method: 'POST',
+      body: { username: 'ops_admin_sa', password: resetSaAdmin.data.temporaryPassword },
+    });
+    assert.equal(saAdminReLogin.status, 200);
+    assert.equal(saAdminReLogin.data.user.mustChangePassword, true);
+
+    const saAdminPass2 = 'OpsAdmin!2026#Bravo';
+    assert.equal(
+      (
+        await saAdmin.request('/auth/change-password', {
+          method: 'POST',
+          body: { currentPassword: resetSaAdmin.data.temporaryPassword, newPassword: saAdminPass2 },
+        })
+      ).status,
+      200
+    );
+
+    const saNotifs = await saAdmin.request<{
+      securityNotifications: Array<{ event_type: string; is_read: number }>;
+    }>('/notifications');
+    assert.equal(saNotifs.status, 200);
+    assert.ok(saNotifs.data.securityNotifications.some((n) => n.event_type === 'PASSWORD_RESET'));
+
+    // 6. Temporary suspension blocks login & invalidates active session; unsuspend restores access
+    const suspendRes = await steve.request(`/platform/users/${saAdminId}/suspend`, {
+      method: 'POST',
+      body: { durationHours: 4, reason: 'Security review hold' },
+    });
+    assert.equal(suspendRes.status, 200);
+    assert.equal((await saAdmin.request('/dashboard')).status, 401);
+
+    const blockedSuspendedLogin = await new ApiSession(apiBase).request<{ code?: string }>('/auth/login', {
+      method: 'POST',
+      body: { username: 'ops_admin_sa', password: saAdminPass2 },
+    });
+    assert.equal(blockedSuspendedLogin.status, 403);
+    assert.equal(blockedSuspendedLogin.data.code, 'ACCOUNT_SUSPENDED');
+
+    assert.equal((await steve.request(`/platform/users/${saAdminId}/unsuspend`, { method: 'POST' })).status, 200);
+    assert.equal(
+      (await saAdmin.request('/auth/login', { method: 'POST', body: { username: 'ops_admin_sa', password: saAdminPass2 } })).status,
+      200
+    );
+
+    // 7. Disable blocks login & revokes session; reactivate restores access
+    assert.equal(
+      (await steve.request(`/platform/users/${saAdminId}`, { method: 'PATCH', body: { isActive: false, reason: 'Temporary offboarding' } })).status,
+      200
+    );
+    assert.equal((await saAdmin.request('/dashboard')).status, 401);
+
+    const blockedDisabledLogin = await new ApiSession(apiBase).request<{ code?: string }>('/auth/login', {
+      method: 'POST',
+      body: { username: 'ops_admin_sa', password: saAdminPass2 },
+    });
+    assert.equal(blockedDisabledLogin.status, 403);
+    assert.equal(blockedDisabledLogin.data.code, 'ACCOUNT_DISABLED');
+
+    assert.equal(
+      (await steve.request(`/platform/users/${saAdminId}`, { method: 'PATCH', body: { isActive: true, reason: 'Returned to duty' } })).status,
+      200
+    );
+    assert.equal(
+      (await saAdmin.request('/auth/login', { method: 'POST', body: { username: 'ops_admin_sa', password: saAdminPass2 } })).status,
+      200
+    );
+
+    // 8. Individual Force Logout immediately revokes session
+    assert.equal(
+      (await steve.request(`/platform/users/${saAdminId}/revoke-sessions`, { method: 'POST', body: { reason: 'Device lost check' } })).status,
+      200
+    );
+    assert.equal((await saAdmin.request('/dashboard')).status, 401);
+
+    // 9. Global Logout signs out ALL Admins & Employees immediately while keeping SteveDev logged in
+    assert.equal(
+      (await saAdmin.request('/auth/login', { method: 'POST', body: { username: 'ops_admin_sa', password: saAdminPass2 } })).status,
+      200
+    );
+    const empSession = new ApiSession(apiBase);
+    assert.equal(
+      (await empSession.request('/auth/login', { method: 'POST', body: { username: 'ops_officer', password: EMP_NEW_PASS } })).status,
+      200
+    );
+
+    // Without confirmation checkbox -> 400
+    const badGlobal = await steve.request('/platform/sessions/revoke-all', {
+      method: 'POST',
+      body: { confirmGlobalLogout: false, reason: 'Emergency maintenance' },
+    });
+    assert.equal(badGlobal.status, 400);
+
+    const globalRes = await steve.request<{ ok: boolean; affectedUsers: number; revokedSessions: number }>(
+      '/platform/sessions/revoke-all',
+      {
+        method: 'POST',
+        body: { confirmGlobalLogout: true, reason: 'Emergency global security rotation' },
+      }
+    );
+    assert.equal(globalRes.status, 200);
+    assert.ok(globalRes.data.affectedUsers >= 2);
+    assert.equal((await saAdmin.request('/dashboard')).status, 401);
+    assert.equal((await empSession.request('/dashboard')).status, 401);
+    // SteveDev remains authenticated
+    const overviewAfter = await steve.request<{
+      accountActivity: Array<{ action: string }>;
+      loginHistory: Array<{ action: string }>;
+      diagnostics: { rlsTablesConfigured: number };
+    }>('/platform/overview');
+    assert.equal(overviewAfter.status, 200);
+    assert.equal(overviewAfter.data.diagnostics.rlsTablesConfigured, 24);
+
+    // Verify all expected audit actions recorded
+    const auditActions = new Set(overviewAfter.data.accountActivity.map((a) => a.action));
+    assert.ok(auditActions.has('USER_CREATED'));
+    assert.ok(auditActions.has('USER_SUSPENDED'));
+    assert.ok(auditActions.has('USER_DEACTIVATED'));
+    assert.ok(auditActions.has('USER_REACTIVATED'));
+    assert.ok(auditActions.has('USER_PASSWORD_RESET'));
+    assert.ok(auditActions.has('PLATFORM_REVOKED_USER_SESSIONS'));
+    assert.ok(auditActions.has('PLATFORM_GLOBAL_LOGOUT'));
+    assert.ok(auditActions.has('AUTH_PROFILE_UPDATED'));
+    assert.ok(overviewAfter.data.loginHistory.length > 0);
+
+    // 10. One-time first-run setup is permanently locked once SteveDev exists
+    const lockedSetup = await new ApiSession(apiBase).request('/platform/first-run-setup', {
+      method: 'POST',
+      body: { email: 'hijack@dragonkite.co.ke', password: 'HijackPassword!2026#' },
+    });
+    assert.equal(lockedSetup.status, 409);
+
+    const bootAfter = await new ApiSession(apiBase).request<{ managementSetupAvailable: boolean }>(
+      '/auth/bootstrap-status'
+    );
+    assert.equal(bootAfter.status, 200);
+    assert.equal(bootAfter.data.managementSetupAvailable, false);
   });
 });

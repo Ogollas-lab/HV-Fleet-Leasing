@@ -190,11 +190,29 @@ export const ROLE_PERMISSIONS: Record<UserRole, PermissionKey[]> = {
     'manage_incidents',
   ],
   PLATFORM_DEVELOPER: [
-    'manage_platform_access',
-    'manage_platform_diagnostics',
+    'view_vehicles',
+    'manage_vehicles',
+    'view_clients',
+    'manage_clients',
+    'view_bookings',
+    'manage_bookings',
+    'manage_leases',
+    'record_payments',
+    'verify_payments',
+    'view_financials',
+    'manage_expenses',
+    'manage_owner_contracts',
+    'view_profitability',
+    'manage_maintenance',
+    'manage_incidents',
+    'manage_users',
     'revoke_user_sessions',
     'view_audit_logs',
+    'manage_decisions',
+    'manage_demo_data',
     'reset_demo_data',
+    'manage_platform_access',
+    'manage_platform_diagnostics',
   ],
 };
 
@@ -286,6 +304,15 @@ export function verifyPassword(password: string, storedHash: string): boolean {
 export function simulatePasswordVerification(password: string): void {
   if (typeof password !== 'string') return;
   crypto.scryptSync(password, 'dragonkite-timing-parity-salt', 64);
+}
+
+export function hashOpaqueToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken, 'utf8').digest('hex');
+}
+
+export function generatePasswordResetToken(): { rawToken: string; tokenHash: string } {
+  const rawToken = crypto.randomBytes(32).toString('base64url');
+  return { rawToken, tokenHash: hashOpaqueToken(rawToken) };
 }
 
 export interface SessionPayload {
@@ -430,8 +457,11 @@ export function validateCsrf(req: Request, res: Response, next: NextFunction): v
     req.path === '/auth/login' ||
     req.path === '/auth/logout' ||
     req.path === '/auth/setup-admin' ||
+    req.path === '/auth/forgot-password' ||
+    req.path === '/auth/reset-password' ||
     req.path === '/organisation/submit-payment-notice' ||
-    req.path === '/platform/bootstrap-developer'
+    req.path === '/platform/bootstrap-developer' ||
+    req.path === '/platform/first-run-setup'
   ) {
     next();
     return;
@@ -517,9 +547,9 @@ interface LoginAttemptBucket {
   lockedUntil: number;
 }
 const loginAttempts = new Map<string, LoginAttemptBucket>();
-const MAX_FAILED_ATTEMPTS = 5;
+export const MAX_FAILED_ATTEMPTS = 5;
 const ATTEMPT_WINDOW_MS = 5 * 60 * 1000;
-const LOCKOUT_DURATION_MS = 5 * 60 * 1000;
+export const LOCKOUT_DURATION_MS = 5 * 60 * 1000;
 
 export function checkLoginRateLimit(key: string): { allowed: boolean; retryAfterSec?: number } {
   const now = Date.now();
@@ -566,6 +596,15 @@ export function recordLoginFailure(key: string): void {
 
 export function clearLoginFailures(key: string): void {
   loginAttempts.delete(key);
+}
+
+export function clearLoginFailuresForUser(username: string): void {
+  const suffix = `:${username.trim().toLowerCase()}`;
+  for (const key of loginAttempts.keys()) {
+    if (key.endsWith(suffix)) {
+      loginAttempts.delete(key);
+    }
+  }
 }
 
 // Private document storage & upload validation

@@ -20,7 +20,7 @@ export function StaffAccessPage({ user, onNavigate }: StaffAccessPageProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const devNeedsSupportSession = user.role === 'PLATFORM_DEVELOPER' && !user.supportSession;
+  const devNeedsSupportSession = false;
   const devReadOnly = user.role === 'PLATFORM_DEVELOPER' && user.supportSession?.mode === 'READ_ONLY';
 
   const loadData = async () => {

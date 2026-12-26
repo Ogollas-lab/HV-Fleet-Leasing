@@ -23,7 +23,7 @@ describe('PostgreSQL Adapter & Supabase Security Checks', () => {
     );
   });
 
-  it('2. Supabase schema enables Row Level Security on all 21 tables', () => {
+  it('2. Supabase schema enables Row Level Security on all 24 tables', () => {
     const schemaPath = path.resolve(process.cwd(), 'supabase', 'schema.sql');
     const schemaSql = fs.readFileSync(schemaPath, 'utf8');
 
@@ -49,9 +49,12 @@ describe('PostgreSQL Adapter & Supabase Security Checks', () => {
       'organisation_access_control',
       'organisation_access_history',
       'platform_support_sessions',
+      'password_reset_tokens',
+      'user_sessions',
+      'user_security_notifications',
     ];
 
-    assert.equal(expectedTables.length, 21);
+    assert.equal(expectedTables.length, 24);
 
     for (const table of expectedTables) {
       assert.ok(
@@ -132,10 +135,6 @@ describe('PostgreSQL Adapter & Supabase Security Checks', () => {
       const { db } = await createResilientDatabase({ databaseUrl: '', sqlitePath });
       try {
         await seedDemonstrationData(db, false);
-        await provisionPlatformDeveloperAccount(db, {
-          password: 'SteveDev!Strong#2026',
-          email: 'stevedev@dragonkite.platform',
-        });
 
         // Insert a genuine live admin user and live vehicle (is_demo = 0)
         await db.run(
@@ -176,14 +175,22 @@ describe('PostgreSQL Adapter & Supabase Security Checks', () => {
         assert.equal(result.removedCounts.users, 5);
         assert.equal(result.removedCounts.vehicles, 8);
 
+        await provisionPlatformDeveloperAccount(db, {
+          password: 'SteveDev!Strong#2026',
+          email: 'stevedev@dragonkite.platform',
+        });
+
+        const secondCleanup = await cleanupProductionDemonstrationData(db);
+        assert.equal(secondCleanup.removedCounts.users, 0);
+
         const remainingUsers = await db.queryAll<{ username: string; role: string }>(
           'SELECT username, role FROM users ORDER BY id ASC'
         );
         assert.deepEqual(
           remainingUsers.map((row) => ({ username: row.username, role: row.role })),
           [
-            { username: 'SteveDev', role: 'PLATFORM_DEVELOPER' },
             { username: 'org_director', role: 'ADMIN' },
+            { username: 'SteveDev', role: 'PLATFORM_DEVELOPER' },
           ]
         );
 
@@ -280,9 +287,14 @@ describe('PostgreSQL Adapter & Supabase Security Checks', () => {
         assert.equal(Number(dev.must_change_password), 1);
         const originalHash = dev.password_hash;
 
-        // Simulate deactivation / lock + different env password on subsequent boot: password MUST NOT be overwritten, status MUST be repaired
+        // DB-level trigger blocks disabling, suspending, or downgrading SteveDev directly in SQL
+        await assert.rejects(async () => {
+          await db.run('UPDATE users SET is_active = 0 WHERE id = ?', dev.id);
+        }, /SUPER_ADMIN_PROTECTED/);
+
+        // Simulate brute-force lock + different env password on subsequent boot: password MUST NOT be overwritten, lock MUST be repaired
         await db.run(
-          "UPDATE users SET is_active = 0, locked_until = '2099-01-01T00:00:00Z', failed_login_attempts = 5 WHERE id = ?",
+          "UPDATE users SET locked_until = '2099-01-01T00:00:00Z', failed_login_attempts = 5 WHERE id = ?",
           dev.id
         );
         process.env.PLATFORM_DEVELOPER_PASSWORD = 'DifferentEnv#Pass!9999';
@@ -311,6 +323,134 @@ describe('PostgreSQL Adapter & Supabase Security Checks', () => {
       else process.env.PLATFORM_DEVELOPER_PASSWORD = prevEnvPass;
       if (prevForceRotate === undefined) delete process.env.PLATFORM_DEVELOPER_FORCE_ROTATE;
       else process.env.PLATFORM_DEVELOPER_FORCE_ROTATE = prevForceRotate;
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('8. Migrates legacy bookings and leases tables to add nullable journey columns without altering existing records', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dragonkite-journey-mig-'));
+    const sqlitePath = path.join(tmpDir, 'legacy-journey.db');
+
+    try {
+      const legacyDb = createSqliteDatabase(sqlitePath);
+      try {
+        await legacyDb.exec(`
+          CREATE TABLE clients (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            full_name TEXT NOT NULL,
+            phone TEXT NOT NULL,
+            national_id_or_passport TEXT NOT NULL UNIQUE,
+            driver_license_no TEXT NOT NULL,
+            address TEXT NOT NULL
+          );
+          CREATE TABLE vehicles (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            registration_number TEXT NOT NULL UNIQUE,
+            make TEXT NOT NULL,
+            model TEXT NOT NULL,
+            year INTEGER NOT NULL,
+            vin_or_chassis TEXT NOT NULL UNIQUE,
+            category TEXT NOT NULL,
+            color TEXT NOT NULL,
+            current_mileage INTEGER NOT NULL,
+            condition_summary TEXT NOT NULL,
+            status TEXT NOT NULL,
+            daily_rate_cents INTEGER NOT NULL,
+            insurance_provider TEXT NOT NULL,
+            insurance_policy_number TEXT NOT NULL,
+            insurance_expiry_date TEXT NOT NULL,
+            service_interval_km INTEGER NOT NULL,
+            next_service_mileage INTEGER NOT NULL,
+            next_service_date TEXT NOT NULL
+          );
+          CREATE TABLE users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL UNIQUE,
+            full_name TEXT NOT NULL,
+            email TEXT NOT NULL UNIQUE,
+            role TEXT NOT NULL CHECK(role IN ('ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER')),
+            password_hash TEXT NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            failed_login_attempts INTEGER NOT NULL DEFAULT 0,
+            locked_until TEXT,
+            last_login_at TEXT,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+          );
+          CREATE TABLE bookings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            booking_ref TEXT NOT NULL UNIQUE,
+            client_id INTEGER NOT NULL,
+            vehicle_id INTEGER NOT NULL,
+            collection_at TEXT NOT NULL,
+            expected_return_at TEXT NOT NULL,
+            duration_days INTEGER NOT NULL,
+            agreed_charge_cents INTEGER NOT NULL,
+            status TEXT NOT NULL,
+            assigned_user_id INTEGER,
+            notes TEXT,
+            is_demo INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+          );
+          CREATE TABLE leases (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            lease_ref TEXT NOT NULL UNIQUE,
+            booking_id INTEGER,
+            client_id INTEGER NOT NULL,
+            vehicle_id INTEGER NOT NULL,
+            collection_at TEXT NOT NULL,
+            expected_return_at TEXT NOT NULL,
+            actual_return_at TEXT,
+            duration_days INTEGER NOT NULL,
+            agreed_charge_cents INTEGER NOT NULL,
+            terms_summary TEXT NOT NULL,
+            status TEXT NOT NULL,
+            collection_mileage INTEGER NOT NULL,
+            return_mileage INTEGER,
+            inspection_completed INTEGER NOT NULL DEFAULT 0,
+            assigned_user_id INTEGER,
+            is_demo INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+          );
+          INSERT INTO bookings (booking_ref, client_id, vehicle_id, collection_at, expected_return_at, duration_days, agreed_charge_cents, status)
+          VALUES ('BKG-LEGACY-001', 1, 1, '2026-01-01T09:00:00Z', '2026-01-03T17:00:00Z', 2, 1500000, 'CONVERTED');
+          INSERT INTO leases (lease_ref, booking_id, client_id, vehicle_id, collection_at, expected_return_at, duration_days, agreed_charge_cents, terms_summary, status, collection_mileage)
+          VALUES ('LSE-LEGACY-001', 1, 1, 1, '2026-01-01T09:00:00Z', '2026-01-03T17:00:00Z', 2, 1500000, 'Legacy terms', 'COMPLETED', 20000);
+        `);
+      } finally {
+        await legacyDb.close();
+      }
+
+      const { db } = await createResilientDatabase({ databaseUrl: '', sqlitePath });
+      try {
+        const legacyBooking = await db.queryOne<{
+          booking_ref: string;
+          destination: string | null;
+          purpose_of_hire: string | null;
+          purpose_other_detail: string | null;
+          journey_description: string | null;
+        }>("SELECT booking_ref, destination, purpose_of_hire, purpose_other_detail, journey_description FROM bookings WHERE booking_ref = 'BKG-LEGACY-001'");
+        assert.ok(legacyBooking);
+        assert.equal(legacyBooking.destination, null);
+        assert.equal(legacyBooking.purpose_of_hire, null);
+        assert.equal(legacyBooking.purpose_other_detail, null);
+        assert.equal(legacyBooking.journey_description, null);
+
+        const legacyLease = await db.queryOne<{
+          lease_ref: string;
+          destination: string | null;
+          purpose_of_hire: string | null;
+          purpose_other_detail: string | null;
+          journey_description: string | null;
+        }>("SELECT lease_ref, destination, purpose_of_hire, purpose_other_detail, journey_description FROM leases WHERE lease_ref = 'LSE-LEGACY-001'");
+        assert.ok(legacyLease);
+        assert.equal(legacyLease.destination, null);
+        assert.equal(legacyLease.purpose_of_hire, null);
+        assert.equal(legacyLease.purpose_other_detail, null);
+        assert.equal(legacyLease.journey_description, null);
+      } finally {
+        await db.close();
+      }
+    } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });

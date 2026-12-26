@@ -1,10 +1,29 @@
 import { useEffect, useState } from 'react';
-import { Plus, CheckCircle2, ClipboardCheck, CornerDownLeft } from 'lucide-react';
+import {
+  Plus,
+  CheckCircle2,
+  ClipboardCheck,
+  CornerDownLeft,
+  Download,
+  Eye,
+  MapPin,
+  Printer,
+  RotateCcw,
+} from 'lucide-react';
 import { apiRequest } from '../api/client';
 import type { AuthUser, BookingRecord, ClientRecord, LeaseRecord, VehicleRecord } from '../types';
 import { formatDateTime, formatKSh, formatNumber, hasPerm } from '../utils/format';
+import {
+  EMPTY_JOURNEY_FORM,
+  PURPOSE_OF_HIRE_OPTIONS,
+  downloadCsvFile,
+  formatPurposeOfHire,
+  validateJourneyForm,
+  type JourneyFormState,
+} from '../utils/journey';
 import { StatusBadge } from '../components/StatusBadge';
 import { Modal } from '../components/Modal';
+import { JourneyFieldsSection } from '../components/JourneyFieldsSection';
 
 interface BookingsLeasesPageProps {
   user: AuthUser;
@@ -29,6 +48,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
   const [bChargeKsh, setBChargeKsh] = useState('20000');
   const [bStatus, setBStatus] = useState<'CONFIRMED' | 'ENQUIRY'>('CONFIRMED');
   const [bNotes, setBNotes] = useState('');
+  const [bJourney, setBJourney] = useState<JourneyFormState>({ ...EMPTY_JOURNEY_FORM });
 
   // Activate Lease Modal (from booking or direct)
   const [activateModalOpen, setActivateModalOpen] = useState(false);
@@ -40,6 +60,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
   const [actMileage, setActMileage] = useState('');
   const [actCondNotes, setActCondNotes] = useState('Verified clean exterior, spare tyre, and fuel level at collection.');
   const [actTerms, setActTerms] = useState('Standard vehicle lease agreement terms.');
+  const [actJourney, setActJourney] = useState<JourneyFormState>({ ...EMPTY_JOURNEY_FORM });
 
   // Record Return Modal
   const [returnLease, setReturnLease] = useState<LeaseRecord | null>(null);
@@ -53,6 +74,19 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
   const [inspDamageDesc, setInspDamageDesc] = useState('');
   const [inspRepairEstKsh, setInspRepairEstKsh] = useState('0');
   const [inspClientLiable, setInspClientLiable] = useState(true);
+
+  // Filters
+  const [filterDestination, setFilterDestination] = useState('');
+  const [filterPurpose, setFilterPurpose] = useState('');
+  const [filterCollectionDate, setFilterCollectionDate] = useState('');
+  const [filterVehicleId, setFilterVehicleId] = useState('');
+
+  // Details / Print / Edit Journey Modal
+  const [detailBooking, setDetailBooking] = useState<BookingRecord | null>(null);
+  const [detailLease, setDetailLease] = useState<LeaseRecord | null>(null);
+  const [editingJourney, setEditingJourney] = useState(false);
+  const [editJourneyForm, setEditJourneyForm] = useState<JourneyFormState>({ ...EMPTY_JOURNEY_FORM });
+  const [savingJourney, setSavingJourney] = useState(false);
 
   const [modalError, setModalError] = useState<string | null>(null);
 
@@ -82,24 +116,145 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
   }, []);
 
   const searchLower = globalSearch.trim().toLowerCase();
-  const filteredLeases = leases.filter((l) =>
-    !searchLower
-      ? true
-      : l.lease_ref.toLowerCase().includes(searchLower) ||
-        l.registration_number.toLowerCase().includes(searchLower) ||
-        l.client_name.toLowerCase().includes(searchLower)
-  );
-  const filteredBookings = bookings.filter((b) =>
-    !searchLower
-      ? true
-      : b.booking_ref.toLowerCase().includes(searchLower) ||
-        b.registration_number.toLowerCase().includes(searchLower) ||
-        b.client_name.toLowerCase().includes(searchLower)
-  );
+  const destLower = filterDestination.trim().toLowerCase();
+  const hasActiveFilters = Boolean(filterDestination.trim() || filterPurpose || filterCollectionDate || filterVehicleId);
+
+  const clearFilters = () => {
+    setFilterDestination('');
+    setFilterPurpose('');
+    setFilterCollectionDate('');
+    setFilterVehicleId('');
+  };
+
+  const matchesJourneyFilters = (item: {
+    destination?: string | null;
+    purpose_of_hire?: string | null;
+    collection_at: string;
+    vehicle_id: number;
+  }) => {
+    if (destLower && !(item.destination || '').toLowerCase().includes(destLower)) return false;
+    if (filterPurpose === 'NOT_RECORDED' && item.purpose_of_hire) return false;
+    if (filterPurpose && filterPurpose !== 'NOT_RECORDED' && item.purpose_of_hire !== filterPurpose) return false;
+    if (filterCollectionDate && item.collection_at.slice(0, 10) !== filterCollectionDate) return false;
+    if (filterVehicleId && item.vehicle_id !== Number(filterVehicleId)) return false;
+    return true;
+  };
+
+  const filteredLeases = leases.filter((l) => {
+    if (!matchesJourneyFilters(l)) return false;
+    if (!searchLower) return true;
+    return (
+      l.lease_ref.toLowerCase().includes(searchLower) ||
+      l.registration_number.toLowerCase().includes(searchLower) ||
+      l.client_name.toLowerCase().includes(searchLower) ||
+      (l.destination || '').toLowerCase().includes(searchLower) ||
+      (l.purpose_of_hire || '').toLowerCase().includes(searchLower)
+    );
+  });
+
+  const filteredBookings = bookings.filter((b) => {
+    if (!matchesJourneyFilters(b)) return false;
+    if (!searchLower) return true;
+    return (
+      b.booking_ref.toLowerCase().includes(searchLower) ||
+      b.registration_number.toLowerCase().includes(searchLower) ||
+      b.client_name.toLowerCase().includes(searchLower) ||
+      (b.destination || '').toLowerCase().includes(searchLower) ||
+      (b.purpose_of_hire || '').toLowerCase().includes(searchLower)
+    );
+  });
+
+  const handleExportCsv = () => {
+    const today = new Date().toISOString().slice(0, 10);
+    if (subTab === 'LEASES') {
+      downloadCsvFile(
+        `dragonkite-leases-${today}.csv`,
+        [
+          'Lease Ref',
+          'Vehicle Reg',
+          'Vehicle',
+          'Client',
+          'Phone',
+          'Collection Date',
+          'Expected Return',
+          'Actual Return',
+          'Duration (Days)',
+          'Agreed Charge (KSh)',
+          'Outstanding Balance (KSh)',
+          'Status',
+          'Destination',
+          'Purpose of Hire',
+          'Specified Purpose (Other)',
+          'Journey Description',
+        ],
+        filteredLeases.map((l) => [
+          l.lease_ref,
+          l.registration_number,
+          `${l.make} ${l.model}`,
+          l.client_name,
+          l.client_phone,
+          formatDateTime(l.collection_at),
+          formatDateTime(l.expected_return_at),
+          l.actual_return_at ? formatDateTime(l.actual_return_at) : '',
+          l.duration_days,
+          Math.round(l.agreed_charge_cents / 100),
+          Math.round(l.financials.outstandingBalanceCents / 100),
+          l.status,
+          l.destination || 'Not recorded',
+          l.purpose_of_hire || 'Not recorded',
+          l.purpose_other_detail || '',
+          l.journey_description || '',
+        ])
+      );
+    } else {
+      downloadCsvFile(
+        `dragonkite-bookings-${today}.csv`,
+        [
+          'Booking Ref',
+          'Vehicle Reg',
+          'Vehicle',
+          'Client',
+          'Phone',
+          'Collection Date',
+          'Expected Return',
+          'Duration (Days)',
+          'Agreed Charge (KSh)',
+          'Status',
+          'Destination',
+          'Purpose of Hire',
+          'Specified Purpose (Other)',
+          'Journey Description',
+          'Notes',
+        ],
+        filteredBookings.map((b) => [
+          b.booking_ref,
+          b.registration_number,
+          `${b.make} ${b.model}`,
+          b.client_name,
+          b.client_phone,
+          formatDateTime(b.collection_at),
+          formatDateTime(b.expected_return_at),
+          b.duration_days,
+          Math.round(b.agreed_charge_cents / 100),
+          b.status,
+          b.destination || 'Not recorded',
+          b.purpose_of_hire || 'Not recorded',
+          b.purpose_other_detail || '',
+          b.journey_description || '',
+          b.notes || '',
+        ])
+      );
+    }
+  };
 
   const handleCreateBooking = async (e: React.FormEvent) => {
     e.preventDefault();
     setModalError(null);
+    const jErr = validateJourneyForm(bJourney);
+    if (jErr) {
+      setModalError(jErr);
+      return;
+    }
     try {
       await apiRequest('/bookings', {
         method: 'POST',
@@ -111,9 +266,15 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
           agreedChargeKsh: Number(bChargeKsh),
           status: bStatus,
           notes: bNotes,
+          destination: bJourney.destination.trim(),
+          purposeOfHire: bJourney.purposeOfHire,
+          purposeOtherDetail: bJourney.purposeOfHire === 'Other' ? bJourney.purposeOtherDetail.trim() : null,
+          journeyDescription: bJourney.journeyDescription.trim() || null,
         }),
       });
       setBookingModalOpen(false);
+      setBNotes('');
+      setBJourney({ ...EMPTY_JOURNEY_FORM });
       await loadAll();
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'Failed to create booking.');
@@ -139,6 +300,12 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
     if (booking) {
       const veh = vehicles.find((v) => v.id === booking.vehicle_id);
       setActMileage(veh ? String(veh.current_mileage) : '0');
+      setActJourney({
+        destination: booking.destination || '',
+        purposeOfHire: booking.purpose_of_hire || '',
+        purposeOtherDetail: booking.purpose_other_detail || '',
+        journeyDescription: booking.journey_description || '',
+      });
     } else {
       setActClientId(clients[0] ? String(clients[0].id) : '');
       const avail = vehicles.find((v) => v.status === 'AVAILABLE') || vehicles[0];
@@ -147,6 +314,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
       setActChargeKsh('20000');
       const plus2Days = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 16);
       setActReturnAt(plus2Days);
+      setActJourney({ ...EMPTY_JOURNEY_FORM });
     }
     setActivateModalOpen(true);
   };
@@ -154,7 +322,18 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
   const handleActivateLease = async (e: React.FormEvent) => {
     e.preventDefault();
     setModalError(null);
+    const jErr = validateJourneyForm(actJourney);
+    if (jErr) {
+      setModalError(jErr);
+      return;
+    }
     try {
+      const journeyPayload = {
+        destination: actJourney.destination.trim(),
+        purposeOfHire: actJourney.purposeOfHire,
+        purposeOtherDetail: actJourney.purposeOfHire === 'Other' ? actJourney.purposeOtherDetail.trim() : null,
+        journeyDescription: actJourney.journeyDescription.trim() || null,
+      };
       await apiRequest('/leases/activate', {
         method: 'POST',
         body: JSON.stringify(
@@ -164,6 +343,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                 collectionMileage: Number(actMileage),
                 conditionNotes: actCondNotes,
                 termsSummary: actTerms,
+                ...journeyPayload,
               }
             : {
                 clientId: Number(actClientId),
@@ -173,6 +353,7 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                 collectionMileage: Number(actMileage),
                 conditionNotes: actCondNotes,
                 termsSummary: actTerms,
+                ...journeyPayload,
               }
         ),
       });
@@ -181,6 +362,82 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
       await loadAll();
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'Failed to activate lease.');
+    }
+  };
+
+  const openBookingDetails = (b: BookingRecord) => {
+    setModalError(null);
+    setDetailLease(null);
+    setDetailBooking(b);
+    setEditingJourney(false);
+    setEditJourneyForm({
+      destination: b.destination || '',
+      purposeOfHire: b.purpose_of_hire || '',
+      purposeOtherDetail: b.purpose_other_detail || '',
+      journeyDescription: b.journey_description || '',
+    });
+  };
+
+  const openLeaseDetails = (l: LeaseRecord) => {
+    setModalError(null);
+    setDetailBooking(null);
+    setDetailLease(l);
+    setEditingJourney(false);
+    setEditJourneyForm({
+      destination: l.destination || '',
+      purposeOfHire: l.purpose_of_hire || '',
+      purposeOtherDetail: l.purpose_other_detail || '',
+      journeyDescription: l.journey_description || '',
+    });
+  };
+
+  const handleSaveJourneyEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setModalError(null);
+    const jErr = validateJourneyForm(editJourneyForm);
+    if (jErr) {
+      setModalError(jErr);
+      return;
+    }
+    setSavingJourney(true);
+    try {
+      const payload = {
+        destination: editJourneyForm.destination.trim(),
+        purposeOfHire: editJourneyForm.purposeOfHire,
+        purposeOtherDetail: editJourneyForm.purposeOfHire === 'Other' ? editJourneyForm.purposeOtherDetail.trim() : null,
+        journeyDescription: editJourneyForm.journeyDescription.trim() || null,
+      };
+      if (detailBooking) {
+        await apiRequest(`/bookings/${detailBooking.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        });
+        setDetailBooking({
+          ...detailBooking,
+          destination: payload.destination,
+          purpose_of_hire: payload.purposeOfHire,
+          purpose_other_detail: payload.purposeOtherDetail,
+          journey_description: payload.journeyDescription,
+        });
+      } else if (detailLease) {
+        await apiRequest(`/leases/${detailLease.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        });
+        setDetailLease({
+          ...detailLease,
+          destination: payload.destination,
+          purpose_of_hire: payload.purposeOfHire,
+          purpose_other_detail: payload.purposeOtherDetail,
+          journey_description: payload.journeyDescription,
+        });
+      }
+      setEditingJourney(false);
+      await loadAll();
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Failed to update Journey Information.');
+    } finally {
+      setSavingJourney(false);
     }
   };
 
@@ -248,6 +505,8 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                 setBVehicleId(avail ? String(avail.id) : '');
                 setBCollectAt(new Date(Date.now() + 86400000).toISOString().slice(0, 16));
                 setBReturnAt(new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 16));
+                setBJourney({ ...EMPTY_JOURNEY_FORM });
+                setBNotes('');
                 setBookingModalOpen(true);
               }}
               className="min-h-[42px] sm:h-9 px-3.5 border border-[#E2E7E8] bg-white hover:bg-[#F7F8F6] text-[#172B3A] rounded-md text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
@@ -269,30 +528,124 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
         </div>
       </div>
 
-      {/* Sub-navigation Tabs */}
-      <div className="-mx-3 px-3 sm:mx-0 sm:px-0 flex items-center gap-2 border-b border-[#E2E7E8] overflow-x-auto no-scrollbar">
+      {/* Sub-navigation Tabs + Export */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-[#E2E7E8]">
+        <div className="-mx-3 px-3 sm:mx-0 sm:px-0 flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <button
+            type="button"
+            onClick={() => setSubTab('LEASES')}
+            className={`min-h-[42px] px-3.5 py-2 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+              subTab === 'LEASES'
+                ? 'border-[#D97706] text-[#111214]'
+                : 'border-transparent text-[#75818A] hover:text-[#111214]'
+            }`}
+          >
+            Leases ({filteredLeases.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('BOOKINGS')}
+            className={`min-h-[42px] px-3.5 py-2 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+              subTab === 'BOOKINGS'
+                ? 'border-[#D97706] text-[#111214]'
+                : 'border-transparent text-[#75818A] hover:text-[#111214]'
+            }`}
+          >
+            Bookings &amp; Enquiries ({filteredBookings.length})
+          </button>
+        </div>
+
         <button
           type="button"
-          onClick={() => setSubTab('LEASES')}
-          className={`min-h-[42px] px-3.5 py-2 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-            subTab === 'LEASES'
-              ? 'border-[#B87948] text-[#172B3A]'
-              : 'border-transparent text-[#75818A] hover:text-[#172B3A]'
-          }`}
+          onClick={handleExportCsv}
+          disabled={subTab === 'LEASES' ? filteredLeases.length === 0 : filteredBookings.length === 0}
+          className="mb-1.5 sm:mb-1 h-9 px-3 border border-[#E2E7E8] bg-white hover:bg-[#FAF9F7] text-[#111214] rounded-md text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-45"
         >
-          Leases ({filteredLeases.length})
+          <Download className="w-3.5 h-3.5 shrink-0" />
+          <span>Export {subTab === 'LEASES' ? 'Leases' : 'Bookings'} CSV</span>
         </button>
-        <button
-          type="button"
-          onClick={() => setSubTab('BOOKINGS')}
-          className={`min-h-[42px] px-3.5 py-2 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-            subTab === 'BOOKINGS'
-              ? 'border-[#B87948] text-[#172B3A]'
-              : 'border-transparent text-[#75818A] hover:text-[#172B3A]'
-          }`}
-        >
-          Bookings &amp; Enquiries ({filteredBookings.length})
-        </button>
+      </div>
+
+      {/* Journey & Schedule Filter Toolbar */}
+      <div className="bg-white border border-[#E2E7E8] rounded-md p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 items-end">
+        <div className="min-w-0">
+          <label htmlFor="flt-dest" className="block text-[11px] font-medium text-[#536675] mb-1">
+            Filter by Destination
+          </label>
+          <input
+            id="flt-dest"
+            type="text"
+            value={filterDestination}
+            onChange={(e) => setFilterDestination(e.target.value)}
+            placeholder="e.g. Mombasa, JKIA..."
+            className="w-full h-9 px-2.5 border border-[#E2E7E8] rounded-md text-xs text-[#111214] bg-white"
+          />
+        </div>
+        <div className="min-w-0">
+          <label htmlFor="flt-purpose" className="block text-[11px] font-medium text-[#536675] mb-1">
+            Purpose of Hire
+          </label>
+          <select
+            id="flt-purpose"
+            value={filterPurpose}
+            onChange={(e) => setFilterPurpose(e.target.value)}
+            className="w-full h-9 px-2.5 border border-[#E2E7E8] rounded-md text-xs text-[#111214] bg-white"
+          >
+            <option value="">All purposes</option>
+            {PURPOSE_OF_HIRE_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+            <option value="NOT_RECORDED">Not recorded (Legacy)</option>
+          </select>
+        </div>
+        <div className="min-w-0">
+          <label htmlFor="flt-date" className="block text-[11px] font-medium text-[#536675] mb-1">
+            Collection Date
+          </label>
+          <input
+            id="flt-date"
+            type="date"
+            value={filterCollectionDate}
+            onChange={(e) => setFilterCollectionDate(e.target.value)}
+            className="w-full h-9 px-2.5 border border-[#E2E7E8] rounded-md text-xs font-mono-num text-[#111214] bg-white"
+          />
+        </div>
+        <div className="min-w-0">
+          <label htmlFor="flt-veh" className="block text-[11px] font-medium text-[#536675] mb-1">
+            Vehicle
+          </label>
+          <select
+            id="flt-veh"
+            value={filterVehicleId}
+            onChange={(e) => setFilterVehicleId(e.target.value)}
+            className="w-full h-9 px-2.5 border border-[#E2E7E8] rounded-md text-xs text-[#111214] bg-white"
+          >
+            <option value="">All vehicles</option>
+            {vehicles.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.registration_number} — {v.make} {v.model}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex items-center justify-end">
+          {hasActiveFilters ? (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="w-full sm:w-auto h-9 px-3 border border-[#E2E7E8] bg-[#FAF9F7] hover:bg-white rounded-md text-xs font-medium text-[#111214] inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+            >
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+              <span>Clear Filters</span>
+            </button>
+          ) : (
+            <span className="text-[11px] text-[#75818A]">
+              Showing {subTab === 'LEASES' ? filteredLeases.length : filteredBookings.length} record(s)
+            </span>
+          )}
+        </div>
       </div>
 
       {error && (
@@ -304,9 +657,9 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
       ) : subTab === 'LEASES' ? (
         filteredLeases.length === 0 ? (
           <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center text-sm text-[#536675]">
-            {!searchLower && leases.length === 0
+            {!searchLower && !hasActiveFilters && leases.length === 0
               ? 'No active or completed leases recorded yet.'
-              : 'No leases match your search criteria.'}
+              : 'No leases match your search or filter criteria.'}
           </div>
         ) : (
         <>
@@ -329,6 +682,18 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
 
                 <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-[#E2E7E8]">
                   <div className="min-w-0">
+                    <span className="text-[#75818A]">Destination</span>
+                    <div className="text-[#111214] font-medium break-words">
+                      {l.destination || 'Not recorded'}
+                    </div>
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[#75818A]">Purpose of Hire</span>
+                    <div className="text-[#111214] break-words">
+                      {formatPurposeOfHire(l.purpose_of_hire, l.purpose_other_detail)}
+                    </div>
+                  </div>
+                  <div className="min-w-0">
                     <span className="text-[#75818A]">Expected Return</span>
                     <div className="font-mono-num text-[#202B33] break-words">{formatDateTime(l.expected_return_at)}</div>
                   </div>
@@ -344,49 +709,56 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                   </div>
                 </div>
 
-                {hasPerm(user, 'manage_leases') && (
-                  <div className="flex flex-wrap gap-2 pt-0.5">
-                    {(l.status === 'ACTIVE' || l.status === 'OVERDUE') && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setModalError(null);
-                          setReturnLease(l);
-                          setRetMileage(String(l.collection_mileage + 150));
-                        }}
-                        className="flex-1 min-w-[140px] min-h-[42px] px-3 bg-[#172B3A] text-white rounded text-xs font-semibold"
-                      >
-                        Record Actual Return
-                      </button>
-                    )}
-                    {l.status === 'RETURNED_PENDING_INSPECTION' && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setModalError(null);
-                          setInspectLease(l);
-                          setInspMileage(String(l.return_mileage || l.collection_mileage));
-                          setInspDamageFound(false);
-                        }}
-                        className="flex-1 min-w-[160px] min-h-[42px] px-3 bg-[#B87948] text-white rounded text-xs font-semibold"
-                      >
-                        Complete Return Inspection
-                      </button>
-                    )}
-                  </div>
-                )}
+                <div className="flex flex-wrap gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => openLeaseDetails(l)}
+                    className="min-h-[40px] px-3 border border-[#E2E7E8] bg-[#FAF9F7] rounded text-xs font-semibold text-[#111214] inline-flex items-center gap-1"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Details</span>
+                  </button>
+                  {hasPerm(user, 'manage_leases') && (l.status === 'ACTIVE' || l.status === 'OVERDUE') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModalError(null);
+                        setReturnLease(l);
+                        setRetMileage(String(l.collection_mileage + 150));
+                      }}
+                      className="flex-1 min-w-[140px] min-h-[40px] px-3 bg-[#172B3A] text-white rounded text-xs font-semibold"
+                    >
+                      Record Actual Return
+                    </button>
+                  )}
+                  {hasPerm(user, 'manage_leases') && l.status === 'RETURNED_PENDING_INSPECTION' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModalError(null);
+                        setInspectLease(l);
+                        setInspMileage(String(l.return_mileage || l.collection_mileage));
+                        setInspDamageFound(false);
+                      }}
+                      className="flex-1 min-w-[160px] min-h-[40px] px-3 bg-[#B87948] text-white rounded text-xs font-semibold"
+                    >
+                      Complete Return Inspection
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>
 
           {/* Desktop/Tablet Leases Table (>= md) */}
           <div className="hidden md:block bg-white border border-[#E2E7E8] rounded-md overflow-x-auto">
-            <table className="w-full min-w-[780px] text-left border-collapse">
+            <table className="w-full min-w-[920px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] text-xs font-semibold text-[#536675]">
                   <th className="py-2.5 px-3.5">Lease Ref</th>
                   <th className="py-2.5 px-3.5">Vehicle</th>
                   <th className="py-2.5 px-3.5">Client</th>
+                  <th className="py-2.5 px-3.5">Destination / Purpose</th>
                   <th className="py-2.5 px-3.5">Schedule (Expected vs Actual)</th>
                   <th className="py-2.5 px-3.5 text-right">Agreed / Balance</th>
                   <th className="py-2.5 px-3.5">Status</th>
@@ -407,6 +779,14 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                       <div className="text-xs font-medium text-[#202B33]">{l.client_name}</div>
                       <div className="text-[11px] font-mono-num text-[#75818A]">{l.client_phone}</div>
                     </td>
+                    <td className="py-2.5 px-3.5 max-w-[210px] text-xs">
+                      <div className="font-medium text-[#111214] break-words">
+                        {l.destination || <span className="text-[#75818A] font-normal">Not recorded</span>}
+                      </div>
+                      <div className="text-[11px] text-[#536675] break-words">
+                        {formatPurposeOfHire(l.purpose_of_hire, l.purpose_other_detail)}
+                      </div>
+                    </td>
                     <td className="py-2.5 px-3.5 text-xs">
                       <div className="font-mono-num text-[#202B33]">Exp: {formatDateTime(l.expected_return_at)}</div>
                       <div className="font-mono-num text-[#75818A]">
@@ -426,7 +806,15 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                     <td className="py-2.5 px-3.5">
                       <StatusBadge status={l.status} />
                     </td>
-                    <td className="py-2.5 px-3.5 text-right whitespace-nowrap">
+                    <td className="py-2.5 px-3.5 text-right whitespace-nowrap space-x-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openLeaseDetails(l)}
+                        className="h-8 px-2.5 border border-[#E2E7E8] hover:border-[#111214] bg-white rounded text-xs font-medium text-[#111214] inline-flex items-center gap-1"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Details</span>
+                      </button>
                       {hasPerm(user, 'manage_leases') && (l.status === 'ACTIVE' || l.status === 'OVERDUE') && (
                         <button
                           type="button"
@@ -456,9 +844,6 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                           <span>Inspect</span>
                         </button>
                       )}
-                      {l.status === 'COMPLETED' && (
-                        <span className="text-xs text-[#75818A]">Inspected &amp; Closed</span>
-                      )}
                     </td>
                   </tr>
                 ))}
@@ -469,9 +854,9 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
         )
       ) : filteredBookings.length === 0 ? (
         <div className="bg-white border border-[#E2E7E8] rounded-md p-6 text-center text-sm text-[#536675]">
-          {!searchLower && bookings.length === 0
+          {!searchLower && !hasActiveFilters && bookings.length === 0
             ? 'No vehicle bookings or enquiries recorded yet.'
-            : 'No bookings match your search criteria.'}
+            : 'No bookings match your search or filter criteria.'}
         </div>
       ) : (
         /* BOOKINGS TAB */
@@ -490,56 +875,81 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                     <StatusBadge status={b.status} />
                   </div>
                 </div>
+                <div className="grid grid-cols-2 gap-2 text-xs pt-1.5 border-t border-[#E2E7E8]">
+                  <div className="min-w-0">
+                    <span className="text-[#75818A]">Destination</span>
+                    <div className="text-[#111214] font-medium break-words">
+                      {b.destination || 'Not recorded'}
+                    </div>
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[#75818A]">Purpose of Hire</span>
+                    <div className="text-[#111214] break-words">
+                      {formatPurposeOfHire(b.purpose_of_hire, b.purpose_other_detail)}
+                    </div>
+                  </div>
+                </div>
                 <div className="text-xs font-mono-num text-[#536675] break-words">
                   {formatDateTime(b.collection_at)} → {formatDateTime(b.expected_return_at)} · {formatKSh(b.agreed_charge_cents)}
                 </div>
-                {b.status === 'CONFIRMED' && hasPerm(user, 'manage_leases') && (
-                  <div className="flex flex-wrap gap-2 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => openActivateModal(b)}
-                      className="flex-1 min-w-[155px] min-h-[42px] px-3 bg-[#B87948] text-white rounded text-xs font-semibold"
-                    >
-                      Collect &amp; Activate Lease
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleBookingStatus(b.id, 'CANCELLED')}
-                      className="min-h-[42px] px-3.5 border border-[#E2E7E8] rounded text-xs text-[#536675]"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                )}
-                {b.status === 'ENQUIRY' && hasPerm(user, 'manage_bookings') && (
-                  <div className="flex flex-wrap gap-2 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => handleBookingStatus(b.id, 'CONFIRMED')}
-                      className="flex-1 min-w-[140px] min-h-[42px] px-3 bg-[#172B3A] text-white rounded text-xs font-semibold"
-                    >
-                      Confirm Booking
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleBookingStatus(b.id, 'CANCELLED')}
-                      className="min-h-[42px] px-3.5 border border-[#E2E7E8] rounded text-xs text-[#536675]"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                )}
+                <div className="flex flex-wrap gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => openBookingDetails(b)}
+                    className="min-h-[40px] px-3 border border-[#E2E7E8] bg-[#FAF9F7] rounded text-xs font-semibold text-[#111214] inline-flex items-center gap-1"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Details</span>
+                  </button>
+                  {b.status === 'CONFIRMED' && hasPerm(user, 'manage_leases') && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openActivateModal(b)}
+                        className="flex-1 min-w-[155px] min-h-[40px] px-3 bg-[#B87948] text-white rounded text-xs font-semibold"
+                      >
+                        Collect &amp; Activate Lease
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleBookingStatus(b.id, 'CANCELLED')}
+                        className="min-h-[40px] px-3.5 border border-[#E2E7E8] rounded text-xs text-[#536675]"
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  )}
+                  {b.status === 'ENQUIRY' && hasPerm(user, 'manage_bookings') && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleBookingStatus(b.id, 'CONFIRMED')}
+                        className="flex-1 min-w-[140px] min-h-[40px] px-3 bg-[#172B3A] text-white rounded text-xs font-semibold"
+                      >
+                        Confirm Booking
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleBookingStatus(b.id, 'CANCELLED')}
+                        className="min-h-[40px] px-3.5 border border-[#E2E7E8] rounded text-xs text-[#536675]"
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
             ))}
           </div>
 
           <div className="hidden md:block bg-white border border-[#E2E7E8] rounded-md overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left border-collapse">
+            <table className="w-full min-w-[900px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E7E8] bg-[#F7F8F6] text-xs font-semibold text-[#536675]">
                   <th className="py-2.5 px-3.5">Booking Ref</th>
                   <th className="py-2.5 px-3.5">Vehicle</th>
                   <th className="py-2.5 px-3.5">Client</th>
+                  <th className="py-2.5 px-3.5">Destination / Purpose</th>
                   <th className="py-2.5 px-3.5">Collection → Return</th>
                   <th className="py-2.5 px-3.5 text-right">Agreed Charge</th>
                   <th className="py-2.5 px-3.5">Status</th>
@@ -549,12 +959,20 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
               <tbody className="divide-y divide-[#E2E7E8] text-sm">
                 {filteredBookings.map((b) => (
                   <tr key={b.id} className="hover:bg-[#F7F8F6]/60">
-                    <td className="py-2.5 px-3.5 font-mono-num text-xs font-semibold text-[#172B3A]">{b.booking_ref}</td>
+                    <td className="py-2.5 px-3.5 font-mono-num text-xs font-semibold text-[#172B3A] whitespace-nowrap">{b.booking_ref}</td>
                     <td className="py-2.5 px-3.5">
                       <div className="font-mono-num text-xs font-semibold text-[#172B3A]">{b.registration_number}</div>
                       <div className="text-xs text-[#75818A]">{b.make} {b.model}</div>
                     </td>
                     <td className="py-2.5 px-3.5 text-xs font-medium text-[#202B33]">{b.client_name}</td>
+                    <td className="py-2.5 px-3.5 max-w-[210px] text-xs">
+                      <div className="font-medium text-[#111214] break-words">
+                        {b.destination || <span className="text-[#75818A] font-normal">Not recorded</span>}
+                      </div>
+                      <div className="text-[11px] text-[#536675] break-words">
+                        {formatPurposeOfHire(b.purpose_of_hire, b.purpose_other_detail)}
+                      </div>
+                    </td>
                     <td className="py-2.5 px-3.5 text-xs font-mono-num text-[#536675]">
                       <div>{formatDateTime(b.collection_at)}</div>
                       <div>{formatDateTime(b.expected_return_at)}</div>
@@ -565,7 +983,15 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
                     <td className="py-2.5 px-3.5">
                       <StatusBadge status={b.status} />
                     </td>
-                    <td className="py-2.5 px-3.5 text-right whitespace-nowrap space-x-2">
+                    <td className="py-2.5 px-3.5 text-right whitespace-nowrap space-x-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openBookingDetails(b)}
+                        className="h-8 px-2.5 border border-[#E2E7E8] hover:border-[#111214] bg-white rounded text-xs font-medium text-[#111214] inline-flex items-center gap-1"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Details</span>
+                      </button>
                       {b.status === 'CONFIRMED' && hasPerm(user, 'manage_leases') && (
                         <>
                           <button
@@ -703,6 +1129,13 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
               </select>
             </div>
             <div className="sm:col-span-2">
+              <JourneyFieldsSection
+                value={bJourney}
+                onChange={setBJourney}
+                idPrefix="bk"
+              />
+            </div>
+            <div className="sm:col-span-2">
               <label htmlFor="bk-notes" className="block text-sm font-medium text-[#202B33] mb-1">
                 Notes
               </label>
@@ -820,6 +1253,19 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
               </div>
             </div>
           )}
+
+          <JourneyFieldsSection
+            value={actJourney}
+            onChange={setActJourney}
+            idPrefix="al"
+            inheritedNote={
+              actBooking
+                ? actBooking.destination && actBooking.purpose_of_hire
+                  ? `Carried forward automatically from booking ${actBooking.booking_ref}. Update only if travel plans changed before handover.`
+                  : `Booking ${actBooking.booking_ref} predates Journey Information tracking. Please enter Destination and Purpose of Hire before activating the lease.`
+                : undefined
+            }
+          />
 
           <div>
             <label htmlFor="al-mil" className="block text-sm font-medium text-[#202B33] mb-1">
@@ -1040,6 +1486,212 @@ export function BookingsLeasesPage({ user, globalSearch }: BookingsLeasesPagePro
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Details / Printable Journey Sheet / Edit Journey Modal */}
+      <Modal
+        open={Boolean(detailBooking || detailLease)}
+        onClose={() => {
+          setDetailBooking(null);
+          setDetailLease(null);
+          setEditingJourney(false);
+          setModalError(null);
+        }}
+        title={
+          detailLease
+            ? `Lease Details — ${detailLease.lease_ref}`
+            : detailBooking
+            ? `Booking Details — ${detailBooking.booking_ref}`
+            : 'Details'
+        }
+        subtitle={
+          detailLease
+            ? `${detailLease.registration_number} · ${detailLease.client_name}`
+            : detailBooking
+            ? `${detailBooking.registration_number} · ${detailBooking.client_name}`
+            : ''
+        }
+      >
+        {(detailBooking || detailLease) && (() => {
+          const isLease = Boolean(detailLease);
+          const rec = detailLease || detailBooking!;
+          const ref = detailLease ? detailLease.lease_ref : detailBooking!.booking_ref;
+          const canEdit = isLease ? hasPerm(user, 'manage_leases') : hasPerm(user, 'manage_bookings');
+          return (
+            <div className="space-y-4">
+              {modalError && (
+                <div className="p-3 rounded bg-red-50 border border-red-200 text-sm text-red-800">{modalError}</div>
+              )}
+
+              {/* Printable Dragonkite Header */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E3E1DC]">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <img
+                    src="/assets/aistudio/company_log_725027e0.jpeg"
+                    alt="Dragonkite Kenya Ltd"
+                    className="h-8 w-auto object-contain rounded shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-[#111214]">Dragonkite Kenya Ltd</div>
+                    <div className="text-[11px] text-[#6C707A]">Car Hire &amp; Chauffeur Services · Your Journey. Our Priority.</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-mono-num font-semibold text-[#111214]">{ref}</span>
+                  <StatusBadge status={rec.status} />
+                </div>
+              </div>
+
+              {/* Core Summary */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-[#FAF9F7] border border-[#E3E1DC] rounded-md p-3.5">
+                <div>
+                  <span className="text-[#6C707A]">Vehicle: </span>
+                  <span className="font-mono-num font-semibold text-[#111214]">
+                    {rec.registration_number} ({rec.make} {rec.model})
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[#6C707A]">Client: </span>
+                  <span className="font-semibold text-[#111214]">{rec.client_name}</span>
+                  <span className="text-[#6C707A]"> · {rec.client_phone}</span>
+                </div>
+                <div>
+                  <span className="text-[#6C707A]">Collection: </span>
+                  <span className="font-mono-num text-[#111214]">{formatDateTime(rec.collection_at)}</span>
+                </div>
+                <div>
+                  <span className="text-[#6C707A]">Expected Return: </span>
+                  <span className="font-mono-num text-[#111214]">{formatDateTime(rec.expected_return_at)}</span>
+                </div>
+                <div>
+                  <span className="text-[#6C707A]">Agreed Charge: </span>
+                  <span className="font-mono-num font-semibold text-[#111214]">{formatKSh(rec.agreed_charge_cents)}</span>
+                </div>
+                <div>
+                  <span className="text-[#6C707A]">Duration: </span>
+                  <span className="font-mono-num text-[#111214]">{rec.duration_days} day(s)</span>
+                </div>
+                {detailLease && (
+                  <>
+                    <div>
+                      <span className="text-[#6C707A]">Collection Mileage: </span>
+                      <span className="font-mono-num text-[#111214]">{formatNumber(detailLease.collection_mileage)} km</span>
+                    </div>
+                    <div>
+                      <span className="text-[#6C707A]">Outstanding Balance: </span>
+                      <span
+                        className={`font-mono-num font-semibold ${
+                          detailLease.financials.outstandingBalanceCents > 0 ? 'text-red-700' : 'text-emerald-800'
+                        }`}
+                      >
+                        {formatKSh(detailLease.financials.outstandingBalanceCents)}
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Journey Information Display or Edit Form */}
+              {editingJourney ? (
+                <form onSubmit={handleSaveJourneyEdit} className="space-y-3">
+                  <JourneyFieldsSection
+                    value={editJourneyForm}
+                    onChange={setEditJourneyForm}
+                    idPrefix="edit-j"
+                  />
+                  <div className="flex flex-col-reverse sm:flex-row justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingJourney(false);
+                        setModalError(null);
+                      }}
+                      className="h-10 px-4 border border-[#E2E7E8] rounded-md text-xs font-medium text-[#536675]"
+                    >
+                      Cancel Edit
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingJourney}
+                      className="h-10 px-4 bg-[#111214] hover:bg-[#23262b] text-white rounded-md text-xs font-medium disabled:opacity-50"
+                    >
+                      {savingJourney ? 'Saving...' : 'Save Journey Information'}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="rounded-lg border border-[#E3E1DC] bg-white p-4 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E3E1DC]">
+                    <div className="flex items-center gap-1.5 font-semibold text-[#111214] text-sm">
+                      <MapPin className="w-4 h-4 text-[#D97706] shrink-0" />
+                      <span>Journey Information</span>
+                    </div>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingJourney(true)}
+                        className="h-7 px-2.5 border border-[#D6D3CD] hover:border-[#111214] rounded text-[11px] font-medium text-[#111214]"
+                      >
+                        Edit Journey
+                      </button>
+                    )}
+                  </div>
+                  <div>
+                    <span className="text-[#6C707A] block">Destination</span>
+                    <div className="text-sm font-medium text-[#111214] break-words mt-0.5">
+                      {rec.destination || <span className="text-[#75818A] font-normal">Not recorded</span>}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="text-[#6C707A] block">Purpose of Hire</span>
+                    <div className="text-sm text-[#111214] break-words mt-0.5">
+                      {formatPurposeOfHire(rec.purpose_of_hire, rec.purpose_other_detail)}
+                    </div>
+                  </div>
+                  {rec.journey_description && (
+                    <div>
+                      <span className="text-[#6C707A] block">Additional Journey Description / Special Instructions</span>
+                      <div className="text-xs text-[#202B33] whitespace-pre-wrap break-words mt-0.5 leading-relaxed">
+                        {rec.journey_description}
+                      </div>
+                    </div>
+                  )}
+                  {!isLease && detailBooking?.notes && (
+                    <div className="pt-2 border-t border-[#E3E1DC]">
+                      <span className="text-[#6C707A] block">Booking Notes</span>
+                      <div className="text-xs text-[#202B33] whitespace-pre-wrap break-words mt-0.5">
+                        {detailBooking.notes}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {!editingJourney && (
+                <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDetailBooking(null);
+                      setDetailLease(null);
+                    }}
+                    className="h-10 px-4 border border-[#E2E7E8] rounded-md text-xs font-medium text-[#536675]"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="h-10 px-4 bg-[#111214] hover:bg-[#23262b] text-white rounded-md text-xs font-medium inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Printer className="w-3.5 h-3.5 shrink-0" />
+                    <span>Print {isLease ? 'Lease' : 'Booking'} Sheet</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </Modal>
     </div>
   );

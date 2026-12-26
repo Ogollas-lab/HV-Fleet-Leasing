@@ -2,14 +2,26 @@ import { useEffect, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  Ban,
+  Check,
   CheckCircle2,
+  Clock,
+  Copy,
+  History,
   KeyRound,
   Lock,
+  LogOut,
+  MonitorSmartphone,
+  Pencil,
   Power,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
   Terminal,
   Unlock,
+  UserCheck,
+  UserPlus,
+  Users,
   UserX,
 } from 'lucide-react';
 import { apiRequest } from '../api/client';
@@ -77,7 +89,41 @@ interface OrgUserMonitorRow {
   is_active: number;
   must_change_password: number;
   session_version: number;
+  failed_login_attempts: number;
+  locked_until: string | null;
+  suspended_until: string | null;
+  suspension_reason: string | null;
   last_login_at: string | null;
+  updated_at: string | null;
+  created_at: string;
+  created_by_name: string | null;
+  active_session_count: number;
+  effectivePermissions: string[];
+  hasCustomPermissions: boolean;
+}
+
+interface ActiveSessionRow {
+  id: number;
+  user_id: number;
+  username: string;
+  full_name: string;
+  role: 'ADMIN' | 'EMPLOYEE' | 'PLATFORM_DEVELOPER';
+  ip_address: string | null;
+  user_agent: string | null;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string;
+}
+
+interface AuditSummaryRow {
+  id: number;
+  username_snapshot: string | null;
+  user_role_snapshot: string | null;
+  action: string;
+  entity_id?: string | number | null;
+  context_note: string | null;
+  ip_address: string | null;
+  created_at: string;
 }
 
 interface PlatformOverviewResponse {
@@ -87,6 +133,9 @@ interface PlatformOverviewResponse {
   activeSupportSession: SupportSessionInfo | null;
   supportSessionHistory: SupportSessionHistoryRow[];
   orgUsers: OrgUserMonitorRow[];
+  activeSessions: ActiveSessionRow[];
+  loginHistory: AuditSummaryRow[];
+  accountActivity: AuditSummaryRow[];
   diagnostics: {
     databaseEngine: string;
     fallbackFromPostgres: boolean;
@@ -104,6 +153,29 @@ interface PlatformControlPageProps {
   onOrgAccessUpdated: (publicAccess: OrgAccessPublicInfo) => void;
 }
 
+function summarizeDevice(ua: string | null): string {
+  if (!ua) return 'Browser / API client';
+  if (/Edg\//i.test(ua)) return 'Edge';
+  if (/Chrome\//i.test(ua)) return 'Chrome';
+  if (/Firefox\//i.test(ua)) return 'Firefox';
+  if (/Safari\//i.test(ua)) return 'Safari';
+  if (/curl/i.test(ua)) return 'API Client';
+  return ua.length > 36 ? `${ua.slice(0, 36)}…` : ua;
+}
+
+function getUserStatusBadge(u: OrgUserMonitorRow): { label: string; cls: string } {
+  if (u.is_active === 0) {
+    return { label: 'Disabled', cls: 'bg-red-50 text-red-700 border-red-200' };
+  }
+  if (u.suspended_until && new Date(u.suspended_until).getTime() > Date.now()) {
+    return { label: 'Suspended', cls: 'bg-orange-50 text-orange-800 border-orange-200' };
+  }
+  if (u.locked_until && new Date(u.locked_until).getTime() > Date.now()) {
+    return { label: 'Locked Out', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+  }
+  return { label: 'Active', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+}
+
 export function PlatformControlPage({
   user,
   onRefreshSession,
@@ -112,6 +184,74 @@ export function PlatformControlPage({
   const [data, setData] = useState<PlatformOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // One-time copyable issued credentials banner
+  const [issuedCreds, setIssuedCreds] = useState<{
+    username: string;
+    role: string;
+    temporaryPassword: string;
+    action: string;
+  } | null>(null);
+  const [copiedCreds, setCopiedCreds] = useState(false);
+
+  // Account filters
+  const [roleFilter, setRoleFilter] = useState<'ALL' | 'ADMIN' | 'EMPLOYEE'>('ALL');
+  const [accountSearch, setAccountSearch] = useState('');
+
+  // Create Account Modal
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createUsername, setCreateUsername] = useState('');
+  const [createFullName, setCreateFullName] = useState('');
+  const [createEmail, setCreateEmail] = useState('');
+  const [createRole, setCreateRole] = useState<'ADMIN' | 'EMPLOYEE'>('ADMIN');
+  const [createAutoTemp, setCreateAutoTemp] = useState(true);
+  const [createCustomPwd, setCreateCustomPwd] = useState('');
+  const [createBusy, setCreateBusy] = useState(false);
+  const [createErr, setCreateErr] = useState<string | null>(null);
+
+  // Edit Account Modal
+  const [editTarget, setEditTarget] = useState<OrgUserMonitorRow | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editRole, setEditRole] = useState<'ADMIN' | 'EMPLOYEE'>('ADMIN');
+  const [editBusy, setEditBusy] = useState(false);
+  const [editErr, setEditErr] = useState<string | null>(null);
+
+  // Reset Password Modal
+  const [resetTarget, setResetTarget] = useState<OrgUserMonitorRow | null>(null);
+  const [resetAutoTemp, setResetAutoTemp] = useState(true);
+  const [resetCustomPwd, setResetCustomPwd] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetErr, setResetErr] = useState<string | null>(null);
+
+  // Suspend Modal
+  const [suspendTarget, setSuspendTarget] = useState<OrgUserMonitorRow | null>(null);
+  const [suspendMode, setSuspendMode] = useState<'preset' | 'custom'>('preset');
+  const [suspendHours, setSuspendHours] = useState('24');
+  const [suspendUntilDate, setSuspendUntilDate] = useState('');
+  const [suspendReason, setSuspendReason] = useState('');
+  const [suspendBusy, setSuspendBusy] = useState(false);
+  const [suspendErr, setSuspendErr] = useState<string | null>(null);
+
+  // Disable Confirmation Modal
+  const [disableTarget, setDisableTarget] = useState<OrgUserMonitorRow | null>(null);
+  const [disableReason, setDisableReason] = useState('');
+  const [disableBusy, setDisableBusy] = useState(false);
+
+  // Force Logout Confirmation Modal
+  const [forceLogoutTarget, setForceLogoutTarget] = useState<OrgUserMonitorRow | null>(null);
+  const [forceLogoutReason, setForceLogoutReason] = useState('');
+  const [forceLogoutBusy, setForceLogoutBusy] = useState(false);
+
+  // Global Logout Confirmation Modal
+  const [globalLogoutOpen, setGlobalLogoutOpen] = useState(false);
+  const [globalLogoutReason, setGlobalLogoutReason] = useState('');
+  const [globalLogoutAck, setGlobalLogoutAck] = useState(false);
+  const [globalLogoutBusy, setGlobalLogoutBusy] = useState(false);
+  const [globalLogoutErr, setGlobalLogoutErr] = useState<string | null>(null);
+
+  // Activity Log Tabs
+  const [activityTab, setActivityTab] = useState<'logins' | 'accounts' | 'org'>('logins');
 
   // Support session state
   const [supportMode, setSupportMode] = useState<SupportAccessMode>('READ_ONLY');
@@ -133,7 +273,7 @@ export function PlatformControlPage({
   const [supportContactPhone, setSupportContactPhone] = useState('');
   const [statusChangeReason, setStatusChangeReason] = useState('');
   const [noticeConfirmed, setNoticeConfirmed] = useState(false);
-  const [suspendModalOpen, setSuspendModalOpen] = useState(false);
+  const [suspendOrgModalOpen, setSuspendOrgModalOpen] = useState(false);
   const [savingOrgAccess, setSavingOrgAccess] = useState(false);
 
   // MFA management state
@@ -174,6 +314,301 @@ export function PlatformControlPage({
   useEffect(() => {
     void loadOverview();
   }, []);
+
+  const handleCopyCreds = async () => {
+    if (!issuedCreds) return;
+    const text = `Username: ${issuedCreds.username}\nRole: ${issuedCreds.role}\nTemporary Password: ${issuedCreds.temporaryPassword}\nNote: You must change this password on first login.`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedCreds(true);
+      setTimeout(() => setCopiedCreds(false), 2000);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  const handleCreateAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreateErr(null);
+    setFeedback(null);
+    setCreateBusy(true);
+    try {
+      const res = await apiRequest<{
+        ok: boolean;
+        username: string;
+        role: string;
+        temporaryPassword?: string;
+      }>('/platform/users', {
+        method: 'POST',
+        body: JSON.stringify({
+          username: createUsername.trim(),
+          fullName: createFullName.trim(),
+          email: createEmail.trim(),
+          role: createRole,
+          generateTemporaryPassword: createAutoTemp,
+          password: createAutoTemp ? undefined : createCustomPwd,
+        }),
+      });
+      setCreateOpen(false);
+      setCreateUsername('');
+      setCreateFullName('');
+      setCreateEmail('');
+      setCreateCustomPwd('');
+      setCreateAutoTemp(true);
+      if (res.temporaryPassword) {
+        setIssuedCreds({
+          username: res.username,
+          role: res.role,
+          temporaryPassword: res.temporaryPassword,
+          action: 'Account Created',
+        });
+      }
+      await loadOverview();
+      setFeedback({
+        type: 'ok',
+        text: `${humanizeCode(res.role)} account @${res.username} created. First-login password rotation is required.`,
+      });
+    } catch (err) {
+      setCreateErr(err instanceof Error ? err.message : 'Unable to create account.');
+    } finally {
+      setCreateBusy(false);
+    }
+  };
+
+  const openEditModal = (target: OrgUserMonitorRow) => {
+    setEditTarget(target);
+    setEditFullName(target.full_name);
+    setEditEmail(target.email);
+    setEditRole(target.role);
+    setEditErr(null);
+  };
+
+  const handleEditAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    setEditErr(null);
+    setEditBusy(true);
+    try {
+      await apiRequest(`/platform/users/${editTarget.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          fullName: editFullName.trim(),
+          email: editEmail.trim(),
+          role: editRole,
+        }),
+      });
+      const updatedUser = editTarget.username;
+      setEditTarget(null);
+      await loadOverview();
+      setFeedback({ type: 'ok', text: `Updated account details for @${updatedUser}.` });
+    } catch (err) {
+      setEditErr(err instanceof Error ? err.message : 'Failed to update account.');
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
+  const openResetModal = (target: OrgUserMonitorRow) => {
+    setResetTarget(target);
+    setResetAutoTemp(true);
+    setResetCustomPwd('');
+    setResetErr(null);
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetTarget) return;
+    setResetErr(null);
+    setResetBusy(true);
+    try {
+      const res = await apiRequest<{ ok: boolean; temporaryPassword?: string }>(
+        `/platform/users/${resetTarget.id}/reset-password`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            generateTemporaryPassword: resetAutoTemp,
+            newPassword: resetAutoTemp ? undefined : resetCustomPwd,
+          }),
+        }
+      );
+      const targetUsername = resetTarget.username;
+      const targetRole = resetTarget.role;
+      setResetTarget(null);
+      if (res.temporaryPassword) {
+        setIssuedCreds({
+          username: targetUsername,
+          role: targetRole,
+          temporaryPassword: res.temporaryPassword,
+          action: 'Password Reset',
+        });
+      }
+      await loadOverview();
+      setFeedback({
+        type: 'ok',
+        text: `Password reset for @${targetUsername}. Active sessions were closed and the user has been notified.`,
+      });
+    } catch (err) {
+      setResetErr(err instanceof Error ? err.message : 'Failed to reset password.');
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
+  const openSuspendModal = (target: OrgUserMonitorRow) => {
+    setSuspendTarget(target);
+    setSuspendMode('preset');
+    setSuspendHours('24');
+    setSuspendUntilDate('');
+    setSuspendReason('');
+    setSuspendErr(null);
+  };
+
+  const handleSuspendUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!suspendTarget) return;
+    setSuspendErr(null);
+    setSuspendBusy(true);
+    try {
+      await apiRequest(`/platform/users/${suspendTarget.id}/suspend`, {
+        method: 'POST',
+        body: JSON.stringify(
+          suspendMode === 'custom'
+            ? { suspendedUntil: suspendUntilDate, reason: suspendReason }
+            : { durationHours: Number(suspendHours), reason: suspendReason }
+        ),
+      });
+      const username = suspendTarget.username;
+      setSuspendTarget(null);
+      await loadOverview();
+      setFeedback({
+        type: 'ok',
+        text: `@${username} is temporarily suspended. All active sessions have been terminated and the user was notified.`,
+      });
+    } catch (err) {
+      setSuspendErr(err instanceof Error ? err.message : 'Unable to suspend user.');
+    } finally {
+      setSuspendBusy(false);
+    }
+  };
+
+  const handleUnsuspendOrReactivate = async (target: OrgUserMonitorRow) => {
+    setFeedback(null);
+    try {
+      if (target.suspended_until && target.is_active === 1) {
+        await apiRequest(`/platform/users/${target.id}/unsuspend`, { method: 'POST' });
+      } else {
+        await apiRequest(`/platform/users/${target.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ isActive: true, reason: 'Reactivated by Super Admin' }),
+        });
+      }
+      await loadOverview();
+      setFeedback({
+        type: 'ok',
+        text: `Access restored for @${target.username}. The user has been notified.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to reactivate account.',
+      });
+    }
+  };
+
+  const handleConfirmDisable = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!disableTarget) return;
+    setDisableBusy(true);
+    setFeedback(null);
+    try {
+      await apiRequest(`/platform/users/${disableTarget.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          isActive: false,
+          reason: disableReason.trim() || 'Disabled by Super Admin',
+        }),
+      });
+      const username = disableTarget.username;
+      setDisableTarget(null);
+      setDisableReason('');
+      await loadOverview();
+      setFeedback({
+        type: 'ok',
+        text: `Account @${username} has been disabled and all active sessions were revoked.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to disable account.',
+      });
+    } finally {
+      setDisableBusy(false);
+    }
+  };
+
+  const handleConfirmForceLogout = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!forceLogoutTarget) return;
+    setForceLogoutBusy(true);
+    setFeedback(null);
+    try {
+      await apiRequest(`/platform/users/${forceLogoutTarget.id}/revoke-sessions`, {
+        method: 'POST',
+        body: JSON.stringify({
+          reason: forceLogoutReason.trim() || `Forced logout for @${forceLogoutTarget.username}`,
+        }),
+      });
+      const username = forceLogoutTarget.username;
+      setForceLogoutTarget(null);
+      setForceLogoutReason('');
+      await loadOverview();
+      setFeedback({
+        type: 'ok',
+        text: `All active sessions across all devices for @${username} have been terminated immediately.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to terminate user sessions.',
+      });
+    } finally {
+      setForceLogoutBusy(false);
+    }
+  };
+
+  const handleConfirmGlobalLogout = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGlobalLogoutErr(null);
+    if (!globalLogoutAck) {
+      setGlobalLogoutErr('Please check the confirmation box to proceed with Global Logout.');
+      return;
+    }
+    setGlobalLogoutBusy(true);
+    try {
+      const res = await apiRequest<{ ok: boolean; affectedUsers: number; revokedSessions: number }>(
+        '/platform/sessions/revoke-all',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            confirmGlobalLogout: true,
+            reason: globalLogoutReason.trim(),
+          }),
+        }
+      );
+      setGlobalLogoutOpen(false);
+      setGlobalLogoutReason('');
+      setGlobalLogoutAck(false);
+      await loadOverview();
+      setFeedback({
+        type: 'ok',
+        text: `Global Logout complete: signed out ${res.affectedUsers} Admin/Employee accounts (${res.revokedSessions} active sessions invalidated). Your Super Admin session remains active.`,
+      });
+    } catch (err) {
+      setGlobalLogoutErr(err instanceof Error ? err.message : 'Global Logout failed.');
+    } finally {
+      setGlobalLogoutBusy(false);
+    }
+  };
 
   const handleStartSupportSession = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -247,7 +682,7 @@ export function PlatformControlPage({
         }),
       });
       setStatusChangeReason('');
-      setSuspendModalOpen(false);
+      setSuspendOrgModalOpen(false);
       setNoticeConfirmed(false);
       onOrgAccessUpdated(res.publicOrgAccess);
       await loadOverview();
@@ -273,30 +708,10 @@ export function PlatformControlPage({
       accessStatus !== data.orgAccess.access_status;
 
     if (becomingSuspended) {
-      setSuspendModalOpen(true);
+      setSuspendOrgModalOpen(true);
       return;
     }
     void submitOrgAccessUpdate(false);
-  };
-
-  const handleRevokeOrgUserSessions = async (target: OrgUserMonitorRow) => {
-    setFeedback(null);
-    try {
-      await apiRequest(`/platform/users/${target.id}/revoke-sessions`, {
-        method: 'POST',
-        body: JSON.stringify({ reason: `Platform emergency session revocation for @${target.username}` }),
-      });
-      await loadOverview();
-      setFeedback({
-        type: 'ok',
-        text: `All active sessions for @${target.username} have been invalidated immediately.`,
-      });
-    } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'Failed to revoke staff sessions.',
-      });
-    }
   };
 
   const handleSetupMfa = async () => {
@@ -366,47 +781,65 @@ export function PlatformControlPage({
   if (loading && !data) {
     return (
       <div className="bg-white border border-[#E3E1DC] rounded-lg p-6 text-sm text-[#52555E]">
-        Loading Platform Developer Control Console...
+        Loading Management System console...
       </div>
     );
   }
 
   const org = data?.orgAccess;
   const activeSupport = data?.activeSupportSession || user.supportSession;
+  const filteredUsers = (data?.orgUsers || []).filter((u) => {
+    if (roleFilter !== 'ALL' && u.role !== roleFilter) return false;
+    const q = accountSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      u.username.toLowerCase().includes(q) ||
+      u.full_name.toLowerCase().includes(q) ||
+      u.email.toLowerCase().includes(q)
+    );
+  });
+  const activeSessions = data?.activeSessions || [];
 
   return (
     <div className="space-y-4">
       {/* Header Banner */}
-      <div className="bg-[#111214] text-white rounded-xl p-4 sm:p-5 border border-[#F59E0B]/30 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-[#111214] text-white rounded-xl p-4 sm:p-5 border border-[#F59E0B]/30 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 text-[#F59E0B] text-xs font-semibold uppercase tracking-wider">
-            <Terminal className="w-4 h-4" />
-            <span>Platform Developer Super Access — {user.username}</span>
+            <Terminal className="w-4 h-4 shrink-0" />
+            <span>Super Admin Management System — {user.username}</span>
           </div>
           <h2 className="text-lg sm:text-xl font-display font-bold mt-1">
-            Support Session, Organisation Access &amp; Security Governance
+            Admin Accounts, Global Access Control &amp; Security Governance
           </h2>
           <p className="text-xs text-white/70 mt-0.5 max-w-2xl">
-            Non-impersonating engineering authority for Dragonkite Kenya Ltd. Confidential client, lease, and owner accounting views remain locked until an audited support session is started.
+            Full protected authority for Dragonkite Kenya Ltd. Create and manage Admin and Employee credentials, enforce suspensions or global sign-outs, and monitor live sessions across devices.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <span
-            className={`px-2.5 py-1 rounded-md text-xs font-semibold border ${
-              activeSupport
-                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                : 'bg-white/10 text-white/80 border-white/20'
-            }`}
+          <button
+            type="button"
+            onClick={() => {
+              setCreateErr(null);
+              setCreateOpen(true);
+            }}
+            className="min-h-[38px] px-3.5 rounded-lg bg-[#F59E0B] hover:bg-[#D97706] text-[#111214] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
           >
-            {activeSupport
-              ? `Support Active: ${humanizeCode(activeSupport.mode)}`
-              : 'Support Mode: Locked (Zero-Trust)'}
-          </span>
-          {org && (
-            <span className="px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40">
-              Org State: {humanizeCode(org.access_status)}
-            </span>
-          )}
+            <UserPlus className="w-4 h-4" />
+            <span>Create Admin / Employee</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setGlobalLogoutErr(null);
+              setGlobalLogoutAck(false);
+              setGlobalLogoutOpen(true);
+            }}
+            className="min-h-[38px] px-3.5 rounded-lg bg-red-600/90 hover:bg-red-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Global Logout</span>
+          </button>
         </div>
       </div>
 
@@ -423,43 +856,86 @@ export function PlatformControlPage({
         </div>
       )}
 
-      {/* Diagnostics KPI Row */}
+      {/* One-time Copyable Temporary Password Banner */}
+      {issuedCreds && (
+        <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-amber-950 font-semibold text-sm">
+              <KeyRound className="w-4 h-4 text-[#D97706] shrink-0" />
+              <span>
+                One-Time Temporary Credentials ({issuedCreds.action}) — Share Securely
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIssuedCreds(null)}
+              className="text-xs font-medium text-amber-900 hover:underline"
+            >
+              Dismiss
+            </button>
+          </div>
+          <p className="text-xs text-amber-900">
+            This temporary password is shown only once and is never stored in plain text. The user will be forced to set a personal password on first sign-in.
+          </p>
+          <div className="bg-white border border-amber-200 rounded-lg p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5 text-xs font-mono-num text-[#111214] break-all">
+              <div>
+                <span className="text-[#6C707A]">Username:</span> <strong>{issuedCreds.username}</strong> ({issuedCreds.role})
+              </div>
+              <div>
+                <span className="text-[#6C707A]">Temporary Password:</span>{' '}
+                <strong className="text-[#B45309] select-all">{issuedCreds.temporaryPassword}</strong>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleCopyCreds()}
+              className="min-h-[38px] px-3 rounded-md bg-[#111214] hover:bg-[#23262B] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0"
+            >
+              {copiedCreds ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedCreds ? 'Copied' : 'Copy Credentials'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Diagnostics KPI Strip */}
       {data?.diagnostics && (
         <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5">
           <div className="bg-white border border-[#E3E1DC] rounded-lg p-3">
+            <div className="text-[11px] text-[#6C707A]">Active Admins</div>
+            <div className="text-lg font-mono-num font-bold text-[#111214] mt-0.5">
+              {data.diagnostics.counts.activeAdmins ?? 0}
+            </div>
+          </div>
+          <div className="bg-white border border-[#E3E1DC] rounded-lg p-3">
+            <div className="text-[11px] text-[#6C707A]">Active Employees</div>
+            <div className="text-lg font-mono-num font-bold text-[#111214] mt-0.5">
+              {data.diagnostics.counts.activeEmployees ?? 0}
+            </div>
+          </div>
+          <div className="bg-white border border-[#E3E1DC] rounded-lg p-3">
+            <div className="text-[11px] text-[#6C707A]">Live Sessions</div>
+            <div className="text-lg font-mono-num font-bold text-emerald-700 mt-0.5">
+              {data.diagnostics.counts.activeSessions ?? 0}
+            </div>
+          </div>
+          <div className="bg-white border border-[#E3E1DC] rounded-lg p-3">
             <div className="text-[11px] text-[#6C707A]">Database Engine</div>
-            <div className="text-sm font-semibold text-[#111214] mt-0.5 uppercase">
+            <div className="text-sm font-semibold text-[#111214] mt-1 uppercase">
               {data.diagnostics.databaseEngine}
             </div>
           </div>
           <div className="bg-white border border-[#E3E1DC] rounded-lg p-3">
-            <div className="text-[11px] text-[#6C707A]">RLS Protected Tables</div>
-            <div className="text-sm font-mono-num font-bold text-[#111214] mt-0.5">
+            <div className="text-[11px] text-[#6C707A]">RLS Protected</div>
+            <div className="text-sm font-mono-num font-bold text-[#111214] mt-1">
               {data.diagnostics.rlsTablesConfigured} Tables
-            </div>
-          </div>
-          <div className="bg-white border border-[#E3E1DC] rounded-lg p-3">
-            <div className="text-[11px] text-[#6C707A]">Vehicles / Leases</div>
-            <div className="text-sm font-mono-num font-bold text-[#111214] mt-0.5">
-              {data.diagnostics.counts.vehicles ?? 0} / {data.diagnostics.counts.leases ?? 0}
-            </div>
-          </div>
-          <div className="bg-white border border-[#E3E1DC] rounded-lg p-3">
-            <div className="text-[11px] text-[#6C707A]">Payments / Audit Logs</div>
-            <div className="text-sm font-mono-num font-bold text-[#111214] mt-0.5">
-              {data.diagnostics.counts.payments ?? 0} / {data.diagnostics.counts.auditLogs ?? 0}
-            </div>
-          </div>
-          <div className="bg-white border border-[#E3E1DC] rounded-lg p-3">
-            <div className="text-[11px] text-[#6C707A]">Session Secret</div>
-            <div className="text-sm font-semibold text-emerald-700 mt-0.5">
-              {data.diagnostics.sessionSecretConfigured ? 'Configured' : 'Dev Ephemeral'}
             </div>
           </div>
           <div className="bg-white border border-[#E3E1DC] rounded-lg p-3">
             <div className="text-[11px] text-[#6C707A]">Developer MFA</div>
             <div
-              className={`text-sm font-semibold mt-0.5 ${
+              className={`text-sm font-semibold mt-1 ${
                 data.diagnostics.mfaEnabled ? 'text-emerald-700' : 'text-amber-700'
               }`}
             >
@@ -469,9 +945,441 @@ export function PlatformControlPage({
         </div>
       )}
 
-      {/* Row 1: Support Session Gate + MFA Security */}
+      {/* Primary Section: Admin & Employee Account Management */}
+      <div className="bg-white border border-[#E3E1DC] rounded-lg p-3.5 sm:p-4 space-y-3 min-w-0">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-2 border-b border-[#E3E1DC]">
+          <div className="flex items-start gap-2 min-w-0">
+            <Users className="w-4 h-4 text-[#D97706] shrink-0 mt-1" />
+            <div className="min-w-0">
+              <h3 className="text-base font-display font-bold text-[#111214]">
+                Admin &amp; Employee Account Control ({filteredUsers.length})
+              </h3>
+              <p className="text-xs text-[#6C707A]">
+                Protected Super Admin account (@{user.username}) is independent and cannot be modified, suspended, or disabled by ordinary Admins.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+            <input
+              type="search"
+              value={accountSearch}
+              onChange={(e) => setAccountSearch(e.target.value)}
+              placeholder="Search user or email..."
+              className="h-9 px-3 border border-[#E3E1DC] rounded-md text-xs bg-[#F4F3F0] focus:bg-white focus:border-[#D97706] focus:outline-none sm:w-48"
+            />
+            <select
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value as 'ALL' | 'ADMIN' | 'EMPLOYEE')}
+              className="h-9 px-2.5 border border-[#E3E1DC] rounded-md text-xs bg-white font-medium"
+            >
+              <option value="ALL">All Roles</option>
+              <option value="ADMIN">Admins Only</option>
+              <option value="EMPLOYEE">Employees Only</option>
+            </select>
+          </div>
+        </div>
+
+        {filteredUsers.length === 0 ? (
+          <div className="py-6 text-center text-xs text-[#6C707A]">
+            No matching Admin or Employee accounts found.
+          </div>
+        ) : (
+          <>
+            {/* Mobile / Tablet Cards */}
+            <div className="xl:hidden space-y-2.5">
+              {filteredUsers.map((u) => {
+                const badge = getUserStatusBadge(u);
+                const isSuspended = Boolean(
+                  u.suspended_until && new Date(u.suspended_until).getTime() > Date.now()
+                );
+                return (
+                  <div
+                    key={`card-${u.id}`}
+                    className="border border-[#E3E1DC] rounded-lg p-3 space-y-2.5 bg-[#FCFBFA]"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-[#111214] break-words">
+                          {u.full_name}
+                        </div>
+                        <div className="text-xs text-[#52555E] font-mono-num break-all">
+                          @{u.username} &bull; {u.email}
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-semibold border whitespace-nowrap shrink-0 ${badge.cls}`}
+                      >
+                        {badge.label}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#52555E]">
+                      <span className="font-semibold text-[#111214]">{humanizeCode(u.role)}</span>
+                      <span>Sessions: {u.active_session_count}</span>
+                      <span>Last login: {u.last_login_at ? formatDateTime(u.last_login_at) : 'Never'}</span>
+                      {u.must_change_password === 1 && (
+                        <span className="text-amber-700 font-semibold">Temp Password Pending</span>
+                      )}
+                    </div>
+
+                    {(isSuspended || u.is_active === 0) && u.suspension_reason && (
+                      <div className="text-[11px] text-red-700 bg-red-50/70 border border-red-200 rounded px-2 py-1 break-words">
+                        <strong>Reason:</strong> {u.suspension_reason}
+                        {isSuspended && u.suspended_until && (
+                          <span className="ml-1">(until {formatDateTime(u.suspended_until)})</span>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(u)}
+                        className="min-h-[34px] px-2.5 rounded border border-[#E3E1DC] bg-white hover:bg-[#F4F3F0] text-[11px] font-medium text-[#111214] inline-flex items-center gap-1"
+                      >
+                        <Pencil className="w-3 h-3" /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openResetModal(u)}
+                        className="min-h-[34px] px-2.5 rounded border border-amber-200 bg-amber-50 hover:bg-amber-100 text-[11px] font-medium text-amber-900 inline-flex items-center gap-1"
+                      >
+                        <RotateCcw className="w-3 h-3" /> Reset Password
+                      </button>
+                      {u.is_active === 1 && !isSuspended ? (
+                        <button
+                          type="button"
+                          onClick={() => openSuspendModal(u)}
+                          className="min-h-[34px] px-2.5 rounded border border-orange-200 bg-orange-50 hover:bg-orange-100 text-[11px] font-medium text-orange-900 inline-flex items-center gap-1"
+                        >
+                          <Clock className="w-3 h-3" /> Suspend
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void handleUnsuspendOrReactivate(u)}
+                          className="min-h-[34px] px-2.5 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-[11px] font-medium text-emerald-800 inline-flex items-center gap-1"
+                        >
+                          <UserCheck className="w-3 h-3" /> {isSuspended ? 'Unsuspend' : 'Reactivate'}
+                        </button>
+                      )}
+                      {u.is_active === 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDisableReason('');
+                            setDisableTarget(u);
+                          }}
+                          className="min-h-[34px] px-2.5 rounded border border-red-200 bg-white hover:bg-red-50 text-[11px] font-medium text-red-700 inline-flex items-center gap-1"
+                        >
+                          <Ban className="w-3 h-3" /> Disable
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setForceLogoutReason('');
+                          setForceLogoutTarget(u);
+                        }}
+                        className="min-h-[34px] px-2.5 rounded border border-red-200 bg-white hover:bg-red-50 text-[11px] font-medium text-red-700 inline-flex items-center gap-1"
+                      >
+                        <UserX className="w-3 h-3" /> Force Logout
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden xl:block overflow-x-auto">
+              <table className="w-full min-w-[980px] text-left text-xs">
+                <thead className="border-b border-[#E3E1DC] text-[#6C707A]">
+                  <tr>
+                    <th className="py-2 pr-3 font-medium">Account</th>
+                    <th className="py-2 pr-3 font-medium">Role</th>
+                    <th className="py-2 pr-3 font-medium">Status</th>
+                    <th className="py-2 pr-3 font-medium">Sessions</th>
+                    <th className="py-2 pr-3 font-medium">Last Login</th>
+                    <th className="py-2 text-right font-medium">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E3E1DC]">
+                  {filteredUsers.map((u) => {
+                    const badge = getUserStatusBadge(u);
+                    const isSuspended = Boolean(
+                      u.suspended_until && new Date(u.suspended_until).getTime() > Date.now()
+                    );
+                    return (
+                      <tr key={u.id} className="hover:bg-[#FCFBFA]">
+                        <td className="py-2.5 pr-3">
+                          <div className="font-semibold text-[#111214]">{u.full_name}</div>
+                          <div className="text-[11px] text-[#6C707A] font-mono-num">
+                            @{u.username} &bull; {u.email}
+                          </div>
+                          {u.must_change_password === 1 && (
+                            <span className="inline-block mt-0.5 text-[10px] font-semibold text-amber-700">
+                              Temp password rotation pending
+                            </span>
+                          )}
+                          {(isSuspended || u.is_active === 0) && u.suspension_reason && (
+                            <div className="text-[10px] text-red-700 mt-0.5 max-w-xs truncate">
+                              Reason: {u.suspension_reason}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-2.5 pr-3 whitespace-nowrap">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                              u.role === 'ADMIN'
+                                ? 'bg-[#111214] text-[#F59E0B] border-[#111214]'
+                                : 'bg-[#F4F3F0] text-[#18191D] border-[#E3E1DC]'
+                            }`}
+                          >
+                            {humanizeCode(u.role)}
+                          </span>
+                        </td>
+                        <td className="py-2.5 pr-3 whitespace-nowrap">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${badge.cls}`}>
+                            {badge.label}
+                          </span>
+                          {isSuspended && u.suspended_until && (
+                            <div className="text-[10px] text-orange-800 mt-0.5">
+                              Until {formatDateTime(u.suspended_until)}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-2.5 pr-3 whitespace-nowrap font-mono-num">
+                          <span className={u.active_session_count > 0 ? 'font-bold text-emerald-700' : 'text-[#6C707A]'}>
+                            {u.active_session_count} active
+                          </span>
+                          <span className="text-[#6C707A] ml-1">(v{u.session_version})</span>
+                        </td>
+                        <td className="py-2.5 pr-3 whitespace-nowrap text-[#52555E]">
+                          {u.last_login_at ? formatDateTime(u.last_login_at) : 'Never'}
+                        </td>
+                        <td className="py-2.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(u)}
+                              className="h-7 px-2 rounded border border-[#E3E1DC] hover:bg-[#F4F3F0] text-[#111214] font-medium"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openResetModal(u)}
+                              className="h-7 px-2 rounded border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900 font-medium"
+                            >
+                              Reset Pwd
+                            </button>
+                            {u.is_active === 1 && !isSuspended ? (
+                              <button
+                                type="button"
+                                onClick={() => openSuspendModal(u)}
+                                className="h-7 px-2 rounded border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-900 font-medium"
+                              >
+                                Suspend
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => void handleUnsuspendOrReactivate(u)}
+                                className="h-7 px-2 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-medium"
+                              >
+                                {isSuspended ? 'Unsuspend' : 'Reactivate'}
+                              </button>
+                            )}
+                            {u.is_active === 1 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDisableReason('');
+                                  setDisableTarget(u);
+                                }}
+                                className="h-7 px-2 rounded border border-red-200 hover:bg-red-50 text-red-700 font-medium"
+                              >
+                                Disable
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setForceLogoutReason('');
+                                setForceLogoutTarget(u);
+                              }}
+                              className="h-7 px-2 rounded border border-red-200 hover:bg-red-50 text-red-700 font-medium inline-flex items-center gap-1"
+                            >
+                              <UserX className="w-3 h-3" />
+                              Logout
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Row: Active Sessions Monitor + Login/Activity Logs */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Audited Support Session Control */}
+        <div className="lg:col-span-5 bg-white border border-[#E3E1DC] rounded-lg p-3.5 sm:p-4 space-y-2.5 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[#E3E1DC]">
+            <div className="flex items-center gap-2 min-w-0">
+              <MonitorSmartphone className="w-4 h-4 text-[#D97706] shrink-0" />
+              <h3 className="text-sm font-display font-bold text-[#111214]">
+                Active Sessions Across Devices ({activeSessions.length})
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setGlobalLogoutErr(null);
+                setGlobalLogoutAck(false);
+                setGlobalLogoutOpen(true);
+              }}
+              className="text-[11px] font-semibold text-red-700 hover:underline whitespace-nowrap"
+            >
+              Sign Out All Staff
+            </button>
+          </div>
+
+          <div className="divide-y divide-[#E3E1DC] max-h-80 overflow-y-auto">
+            {activeSessions.length === 0 ? (
+              <div className="py-5 text-xs text-[#6C707A]">No live sessions tracked yet.</div>
+            ) : (
+              activeSessions.map((s) => (
+                <div key={s.id} className="py-2.5 flex items-start justify-between gap-2">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-xs font-semibold text-[#111214] break-words">
+                      {s.full_name}{' '}
+                      <span className="font-mono-num text-[#6C707A]">@{s.username}</span>{' '}
+                      <span className="text-[10px] font-medium text-[#D97706]">({humanizeCode(s.role)})</span>
+                    </div>
+                    <div className="text-[11px] text-[#52555E]">
+                      {summarizeDevice(s.user_agent)} &bull; IP: {s.ip_address || 'Unknown'}
+                    </div>
+                    <div className="text-[10px] text-[#6C707A]">
+                      Active {formatDateTime(s.last_seen_at)} &bull; Expires {formatDateTime(s.expires_at)}
+                    </div>
+                  </div>
+                  {s.role !== 'PLATFORM_DEVELOPER' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = (data?.orgUsers || []).find((u) => u.id === s.user_id);
+                        if (target) {
+                          setForceLogoutReason('');
+                          setForceLogoutTarget(target);
+                        }
+                      }}
+                      className="h-7 px-2 rounded border border-red-200 text-red-700 hover:bg-red-50 text-[10px] font-semibold shrink-0"
+                    >
+                      Revoke
+                    </button>
+                  ) : (
+                    <span className="text-[10px] font-semibold text-emerald-700 shrink-0">Protected</span>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        <div className="lg:col-span-7 bg-white border border-[#E3E1DC] rounded-lg p-3.5 sm:p-4 space-y-3 min-w-0">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1.5 border-b border-[#E3E1DC]">
+            <div className="flex items-center gap-2">
+              <History className="w-4 h-4 text-[#D97706] shrink-0" />
+              <h3 className="text-sm font-display font-bold text-[#111214]">
+                Login History &amp; Account Activity
+              </h3>
+            </div>
+            <div className="inline-flex p-0.5 rounded-md bg-[#F4F3F0] border border-[#E3E1DC] self-start sm:self-auto">
+              {(
+                [
+                  { id: 'logins', label: 'Login History' },
+                  { id: 'accounts', label: 'Account Activity' },
+                  { id: 'org', label: 'Org Access' },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActivityTab(t.id)}
+                  className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                    activityTab === t.id
+                      ? 'bg-white text-[#111214] shadow-sm'
+                      : 'text-[#52555E] hover:text-[#111214]'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {activityTab === 'org' ? (
+            (data?.accessHistory || []).length === 0 ? (
+              <div className="py-4 text-xs text-[#6C707A]">No access state transitions recorded yet.</div>
+            ) : (
+              <div className="max-h-80 overflow-y-auto divide-y divide-[#E3E1DC] text-xs">
+                {data!.accessHistory.map((h) => (
+                  <div key={h.id} className="py-2 space-y-0.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <span className="font-semibold text-[#111214]">
+                        {h.previous_status ? `${h.previous_status} → ` : ''}
+                        {h.new_status}
+                      </span>
+                      <span className="font-mono-num text-[11px] text-[#52555E]">
+                        {formatDateTime(h.created_at)}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-[#52555E]">
+                      @{h.changed_by_username} ({h.changed_by_role}) &bull; {h.reason}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          ) : (
+            (() => {
+              const rows =
+                activityTab === 'logins' ? data?.loginHistory || [] : data?.accountActivity || [];
+              if (rows.length === 0) {
+                return (
+                  <div className="py-4 text-xs text-[#6C707A]">No recorded events in this category yet.</div>
+                );
+              }
+              return (
+                <div className="max-h-80 overflow-y-auto divide-y divide-[#E3E1DC] text-xs">
+                  {rows.map((row) => (
+                    <div key={row.id} className="py-2 space-y-0.5">
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <span className="font-semibold text-[#111214]">{humanizeCode(row.action)}</span>
+                        <span className="font-mono-num text-[10px] text-[#6C707A]">
+                          {formatDateTime(row.created_at)}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#52555E] break-words">
+                        <strong className="text-[#18191D]">@{row.username_snapshot || 'system'}</strong>
+                        {row.ip_address ? ` (${row.ip_address})` : ''}: {row.context_note || 'Action recorded.'}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()
+          )}
+        </div>
+      </div>
+
+      {/* Row: Support Session Gate + MFA Security */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <div className="lg:col-span-7 bg-white border border-[#E3E1DC] rounded-lg p-3.5 sm:p-4 space-y-3 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -518,9 +1426,7 @@ export function PlatformControlPage({
           <form onSubmit={handleStartSupportSession} className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div>
-                <label className="block text-xs font-medium text-[#18191D] mb-1">
-                  Access Mode
-                </label>
+                <label className="block text-xs font-medium text-[#18191D] mb-1">Access Mode</label>
                 <select
                   value={supportMode}
                   onChange={(e) => setSupportMode(e.target.value as SupportAccessMode)}
@@ -531,9 +1437,7 @@ export function PlatformControlPage({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#18191D] mb-1">
-                  Ticket Reference
-                </label>
+                <label className="block text-xs font-medium text-[#18191D] mb-1">Ticket Reference</label>
                 <input
                   type="text"
                   value={supportTicketRef}
@@ -543,9 +1447,7 @@ export function PlatformControlPage({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#18191D] mb-1">
-                  Duration (15–240 min)
-                </label>
+                <label className="block text-xs font-medium text-[#18191D] mb-1">Duration (15–240 min)</label>
                 <input
                   type="number"
                   min={15}
@@ -586,13 +1488,12 @@ export function PlatformControlPage({
           </form>
         </div>
 
-        {/* SteveDev TOTP MFA Security Card */}
         <div className="lg:col-span-5 bg-white border border-[#E3E1DC] rounded-lg p-3.5 sm:p-4 space-y-3 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <KeyRound className="w-4 h-4 text-[#D97706] shrink-0" />
+              <ShieldCheck className="w-4 h-4 text-[#D97706] shrink-0" />
               <h3 className="text-base font-display font-bold text-[#111214]">
-                Developer MFA (TOTP)
+                Super Admin MFA (TOTP)
               </h3>
             </div>
             <span
@@ -609,7 +1510,7 @@ export function PlatformControlPage({
           {!data?.diagnostics.mfaEnabled ? (
             <div className="space-y-3 text-xs text-[#52555E]">
               <p>
-                Protect unlisted <code className="font-mono-num">/developer-access</code> sign-ins with an Authenticator app (RFC-6238 TOTP).
+                Add an Authenticator app (RFC-6238 TOTP) for extra protection on every <span className="font-mono-num">SteveDev</span> login.
               </p>
               {!mfaSecretInfo ? (
                 <button
@@ -693,7 +1594,7 @@ export function PlatformControlPage({
         </div>
       </div>
 
-      {/* Row 2: Organisation Billing & Access Lifecycle Control */}
+      {/* Organisation Billing & Access Lifecycle Control */}
       <div className="bg-white border border-[#E3E1DC] rounded-lg p-4 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#E3E1DC]">
           <div className="flex items-center gap-2">
@@ -733,9 +1634,7 @@ export function PlatformControlPage({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#18191D] mb-1">
-                Agreed Amount (KSh)
-              </label>
+              <label className="block text-xs font-medium text-[#18191D] mb-1">Agreed Amount (KSh)</label>
               <input
                 type="number"
                 min={0}
@@ -746,9 +1645,7 @@ export function PlatformControlPage({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#18191D] mb-1">
-                Payment Due Date
-              </label>
+              <label className="block text-xs font-medium text-[#18191D] mb-1">Payment Due Date</label>
               <input
                 type="date"
                 value={paymentDueDate}
@@ -808,9 +1705,7 @@ export function PlatformControlPage({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[#18191D] mb-1">
-                Support Contact Email
-              </label>
+              <label className="block text-xs font-medium text-[#18191D] mb-1">Support Contact Email</label>
               <input
                 type="email"
                 value={supportContactEmail}
@@ -819,9 +1714,7 @@ export function PlatformControlPage({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#18191D] mb-1">
-                Support Contact Phone
-              </label>
+              <label className="block text-xs font-medium text-[#18191D] mb-1">Support Contact Phone</label>
               <input
                 type="text"
                 value={supportContactPhone}
@@ -832,7 +1725,7 @@ export function PlatformControlPage({
             </div>
             <div>
               <label className="block text-xs font-medium text-[#18191D] mb-1">
-                Audit Reason for Change {org && accessStatus !== org.access_status ? '(min 10 chars) *' : ''}
+                Audit Reason {org && accessStatus !== org.access_status ? '(min 10 chars) *' : ''}
               </label>
               <input
                 type="text"
@@ -865,142 +1758,480 @@ export function PlatformControlPage({
         </form>
       </div>
 
-      {/* Row 3: Staff Session Monitor & Immutable History */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-5 bg-white border border-[#E3E1DC] rounded-lg p-3.5 sm:p-4 space-y-2.5 min-w-0">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#D97706] shrink-0" />
-            <h3 className="text-sm font-display font-bold text-[#111214]">
-              Company Staff Session Monitor ({data?.orgUsers.length ?? 0})
-            </h3>
+      {/* Create Admin / Employee Modal */}
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Create Admin or Employee Account"
+        subtitle="New accounts always require a personal password change on their first sign-in."
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleCreateAccount} className="space-y-3">
+          {createErr && (
+            <div className="p-2.5 rounded border border-red-200 bg-red-50 text-xs text-red-800">
+              {createErr}
+            </div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-[#18191D] mb-1">Username *</label>
+              <input
+                type="text"
+                required
+                value={createUsername}
+                onChange={(e) => setCreateUsername(e.target.value)}
+                placeholder="e.g. jane_admin"
+                className="w-full h-10 px-3 border border-[#E3E1DC] rounded-md text-sm font-mono-num"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#18191D] mb-1">Account Role *</label>
+              <select
+                value={createRole}
+                onChange={(e) => setCreateRole(e.target.value as 'ADMIN' | 'EMPLOYEE')}
+                className="w-full h-10 px-2.5 border border-[#E3E1DC] rounded-md text-sm bg-white font-medium"
+              >
+                <option value="ADMIN">Administrator (ADMIN)</option>
+                <option value="EMPLOYEE">Employee (EMPLOYEE)</option>
+              </select>
+            </div>
           </div>
-          <div className="divide-y divide-[#E3E1DC] max-h-80 overflow-y-auto">
-            {(data?.orgUsers || []).length === 0 ? (
-              <div className="py-4 text-xs text-[#6C707A]">
-                No Dragonkite Kenya Ltd staff accounts have been onboarded yet.
-              </div>
-            ) : (
-              data!.orgUsers.map((u) => (
-                <div key={u.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[#111214] break-words">
-                      {u.full_name}{' '}
-                      <span className="text-xs font-mono-num text-[#6C707A]">@{u.username}</span>
-                    </div>
-                    <div className="text-[11px] text-[#6C707A] flex flex-wrap items-center gap-1.5 mt-0.5">
-                      <span>{humanizeCode(u.role)}</span>
-                      <span>&bull; v{u.session_version}</span>
-                      {u.must_change_password === 1 && (
-                        <span className="text-amber-700 font-medium">&bull; Temp Password Pending</span>
-                      )}
-                      {u.is_active === 0 && <span className="text-red-700 font-medium">&bull; Disabled</span>}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRevokeOrgUserSessions(u)}
-                    className="min-h-[38px] sm:h-8 px-2.5 rounded border border-red-200 text-red-700 hover:bg-red-50 text-xs font-medium inline-flex items-center justify-center gap-1 shrink-0 self-start sm:self-center"
-                  >
-                    <UserX className="w-3.5 h-3.5" />
-                    <span>Revoke</span>
-                  </button>
-                </div>
-              ))
-            )}
+          <div>
+            <label className="block text-xs font-medium text-[#18191D] mb-1">Full Name *</label>
+            <input
+              type="text"
+              required
+              minLength={2}
+              value={createFullName}
+              onChange={(e) => setCreateFullName(e.target.value)}
+              placeholder="e.g. Jane Wanjiku"
+              className="w-full h-10 px-3 border border-[#E3E1DC] rounded-md text-sm"
+            />
           </div>
-        </div>
+          <div>
+            <label className="block text-xs font-medium text-[#18191D] mb-1">Email Address *</label>
+            <input
+              type="email"
+              required
+              value={createEmail}
+              onChange={(e) => setCreateEmail(e.target.value)}
+              placeholder="jane@dragonkite.co.ke"
+              className="w-full h-10 px-3 border border-[#E3E1DC] rounded-md text-sm"
+            />
+          </div>
+          <label className="flex items-center gap-2 text-xs text-[#18191D] pt-1">
+            <input
+              type="checkbox"
+              checked={createAutoTemp}
+              onChange={(e) => setCreateAutoTemp(e.target.checked)}
+              className="rounded border-[#E3E1DC] w-4 h-4"
+            />
+            <span>Auto-generate strong temporary password (recommended)</span>
+          </label>
+          {!createAutoTemp && (
+            <div>
+              <label className="block text-xs font-medium text-[#18191D] mb-1">
+                Temporary Password *
+              </label>
+              <input
+                type="password"
+                required
+                minLength={10}
+                value={createCustomPwd}
+                onChange={(e) => setCreateCustomPwd(e.target.value)}
+                placeholder="Min 10 chars, upper, lower, digit & symbol"
+                className="w-full h-10 px-3 border border-[#E3E1DC] rounded-md text-sm"
+              />
+            </div>
+          )}
+          <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setCreateOpen(false)}
+              className="h-10 px-4 border border-[#E3E1DC] rounded-md text-xs font-medium text-[#52555E]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={createBusy}
+              className="h-10 px-4 bg-[#111214] hover:bg-[#23262B] text-white rounded-md text-xs font-semibold disabled:opacity-60"
+            >
+              {createBusy ? 'Creating...' : 'Create Account'}
+            </button>
+          </div>
+        </form>
+      </Modal>
 
-        <div className="lg:col-span-7 bg-white border border-[#E3E1DC] rounded-lg p-3.5 sm:p-4 space-y-2.5 min-w-0">
-          <div className="flex items-center gap-2">
-            <Activity className="w-4 h-4 text-[#D97706] shrink-0" />
-            <h3 className="text-sm font-display font-bold text-[#111214]">
-              Organisation Access &amp; Support Session History
-            </h3>
+      {/* Edit Account Modal */}
+      <Modal
+        open={Boolean(editTarget)}
+        onClose={() => setEditTarget(null)}
+        title={editTarget ? `Edit @${editTarget.username}` : 'Edit Account'}
+        subtitle="Changing role immediately invalidates the user's active sessions."
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleEditAccount} className="space-y-3">
+          {editErr && (
+            <div className="p-2.5 rounded border border-red-200 bg-red-50 text-xs text-red-800">{editErr}</div>
+          )}
+          <div>
+            <label className="block text-xs font-medium text-[#18191D] mb-1">Full Name *</label>
+            <input
+              type="text"
+              required
+              minLength={2}
+              value={editFullName}
+              onChange={(e) => setEditFullName(e.target.value)}
+              className="w-full h-10 px-3 border border-[#E3E1DC] rounded-md text-sm"
+            />
           </div>
-          {(data?.accessHistory || []).length === 0 ? (
-            <div className="py-4 text-xs text-[#6C707A]">
-              No access state transitions recorded yet.
+          <div>
+            <label className="block text-xs font-medium text-[#18191D] mb-1">Email Address *</label>
+            <input
+              type="email"
+              required
+              value={editEmail}
+              onChange={(e) => setEditEmail(e.target.value)}
+              className="w-full h-10 px-3 border border-[#E3E1DC] rounded-md text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[#18191D] mb-1">Role *</label>
+            <select
+              value={editRole}
+              onChange={(e) => setEditRole(e.target.value as 'ADMIN' | 'EMPLOYEE')}
+              className="w-full h-10 px-2.5 border border-[#E3E1DC] rounded-md text-sm bg-white"
+            >
+              <option value="ADMIN">Administrator (ADMIN)</option>
+              <option value="EMPLOYEE">Employee (EMPLOYEE)</option>
+            </select>
+          </div>
+          <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setEditTarget(null)}
+              className="h-10 px-4 border border-[#E3E1DC] rounded-md text-xs font-medium text-[#52555E]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={editBusy}
+              className="h-10 px-4 bg-[#111214] text-white rounded-md text-xs font-semibold disabled:opacity-60"
+            >
+              {editBusy ? 'Saving...' : 'Save Changes'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Reset Password Modal */}
+      <Modal
+        open={Boolean(resetTarget)}
+        onClose={() => setResetTarget(null)}
+        title={resetTarget ? `Reset Password for @${resetTarget.username}` : 'Reset Password'}
+        subtitle="Closes all active sessions, unlocks brute-force lockouts, and forces password rotation on next login."
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleResetPassword} className="space-y-3">
+          {resetErr && (
+            <div className="p-2.5 rounded border border-red-200 bg-red-50 text-xs text-red-800">{resetErr}</div>
+          )}
+          <div className="p-2.5 rounded bg-amber-50 border border-amber-200 text-xs text-amber-900">
+            Resetting this account&apos;s password will never affect your Super Admin (<strong>@{user.username}</strong>) login.
+          </div>
+          <label className="flex items-center gap-2 text-xs text-[#18191D]">
+            <input
+              type="checkbox"
+              checked={resetAutoTemp}
+              onChange={(e) => setResetAutoTemp(e.target.checked)}
+              className="rounded border-[#E3E1DC] w-4 h-4"
+            />
+            <span>Auto-generate strong temporary password</span>
+          </label>
+          {!resetAutoTemp && (
+            <div>
+              <label className="block text-xs font-medium text-[#18191D] mb-1">
+                Custom Temporary Password *
+              </label>
+              <input
+                type="password"
+                required
+                minLength={10}
+                value={resetCustomPwd}
+                onChange={(e) => setResetCustomPwd(e.target.value)}
+                placeholder="Min 10 chars, upper, lower, digit & symbol"
+                className="w-full h-10 px-3 border border-[#E3E1DC] rounded-md text-sm"
+              />
+            </div>
+          )}
+          <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setResetTarget(null)}
+              className="h-10 px-4 border border-[#E3E1DC] rounded-md text-xs font-medium text-[#52555E]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={resetBusy}
+              className="h-10 px-4 bg-[#D97706] hover:bg-[#B45309] text-white rounded-md text-xs font-semibold disabled:opacity-60"
+            >
+              {resetBusy ? 'Resetting...' : 'Confirm Password Reset'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Suspend User Modal */}
+      <Modal
+        open={Boolean(suspendTarget)}
+        onClose={() => setSuspendTarget(null)}
+        title={suspendTarget ? `Temporarily Suspend @${suspendTarget.username}` : 'Suspend User'}
+        subtitle="Immediately terminates all active sessions and prevents login until the suspension expires or is lifted."
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleSuspendUser} className="space-y-3">
+          {suspendErr && (
+            <div className="p-2.5 rounded border border-red-200 bg-red-50 text-xs text-red-800">{suspendErr}</div>
+          )}
+          <div className="inline-flex w-full p-0.5 rounded-md bg-[#F4F3F0] border border-[#E3E1DC]">
+            <button
+              type="button"
+              onClick={() => setSuspendMode('preset')}
+              className={`flex-1 h-8 rounded text-xs font-semibold ${
+                suspendMode === 'preset' ? 'bg-white text-[#111214] shadow-sm' : 'text-[#52555E]'
+              }`}
+            >
+              Duration Preset
+            </button>
+            <button
+              type="button"
+              onClick={() => setSuspendMode('custom')}
+              className={`flex-1 h-8 rounded text-xs font-semibold ${
+                suspendMode === 'custom' ? 'bg-white text-[#111214] shadow-sm' : 'text-[#52555E]'
+              }`}
+            >
+              Custom Date/Time
+            </button>
+          </div>
+          {suspendMode === 'preset' ? (
+            <div>
+              <label className="block text-xs font-medium text-[#18191D] mb-1">Suspend For</label>
+              <select
+                value={suspendHours}
+                onChange={(e) => setSuspendHours(e.target.value)}
+                className="w-full h-10 px-2.5 border border-[#E3E1DC] rounded-md text-sm bg-white"
+              >
+                <option value="1">1 Hour</option>
+                <option value="6">6 Hours</option>
+                <option value="24">24 Hours (1 Day)</option>
+                <option value="72">3 Days</option>
+                <option value="168">7 Days</option>
+                <option value="720">30 Days</option>
+              </select>
             </div>
           ) : (
-            <>
-              <div className="md:hidden divide-y divide-[#E3E1DC] max-h-80 overflow-y-auto text-xs">
-                {data!.accessHistory.map((h) => (
-                  <div key={h.id} className="py-2.5 space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-1">
-                      <span className="font-semibold text-[#111214]">
-                        {h.previous_status ? `${h.previous_status} → ` : ''}
-                        {h.new_status}
-                      </span>
-                      <span className="font-mono-num text-[11px] text-[#52555E]">
-                        {formatDateTime(h.created_at)}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-[#52555E]">
-                      @{h.changed_by_username} ({h.changed_by_role})
-                    </div>
-                    <div className="text-[#18191D] break-words">
-                      {h.reason}
-                      {h.payment_reference && (
-                        <span className="ml-1.5 font-mono-num text-emerald-700">
-                          [{h.payment_reference}]
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className="hidden md:block overflow-x-auto max-h-80 overflow-y-auto">
-                <table className="w-full min-w-[640px] text-left text-xs">
-                  <thead className="border-b border-[#E3E1DC] text-[#6C707A]">
-                    <tr>
-                      <th className="py-2 pr-3 font-medium">Timestamp</th>
-                      <th className="py-2 pr-3 font-medium">Transition</th>
-                      <th className="py-2 pr-3 font-medium">Actor</th>
-                      <th className="py-2 font-medium">Reason / Ref</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E3E1DC]">
-                    {data!.accessHistory.map((h) => (
-                      <tr key={h.id}>
-                        <td className="py-2 pr-3 whitespace-nowrap text-[#52555E]">
-                          {formatDateTime(h.created_at)}
-                        </td>
-                        <td className="py-2 pr-3 whitespace-nowrap font-semibold text-[#111214]">
-                          {h.previous_status ? `${h.previous_status} → ` : ''}
-                          {h.new_status}
-                        </td>
-                        <td className="py-2 pr-3 whitespace-nowrap text-[#52555E]">
-                          @{h.changed_by_username} ({h.changed_by_role})
-                        </td>
-                        <td className="py-2 text-[#18191D]">
-                          {h.reason}
-                          {h.payment_reference && (
-                            <span className="ml-1.5 font-mono-num text-emerald-700">
-                              [{h.payment_reference}]
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
+            <div>
+              <label className="block text-xs font-medium text-[#18191D] mb-1">Suspend Until *</label>
+              <input
+                type="datetime-local"
+                required
+                value={suspendUntilDate}
+                onChange={(e) => setSuspendUntilDate(e.target.value)}
+                className="w-full h-10 px-3 border border-[#E3E1DC] rounded-md text-sm"
+              />
+            </div>
           )}
-        </div>
-      </div>
+          <div>
+            <label className="block text-xs font-medium text-[#18191D] mb-1">
+              Reason (min 5 characters, shown in user notice &amp; audit log) *
+            </label>
+            <input
+              type="text"
+              required
+              minLength={5}
+              value={suspendReason}
+              onChange={(e) => setSuspendReason(e.target.value)}
+              placeholder="e.g. Pending account security verification"
+              className="w-full h-10 px-3 border border-[#E3E1DC] rounded-md text-sm"
+            />
+          </div>
+          <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setSuspendTarget(null)}
+              className="h-10 px-4 border border-[#E3E1DC] rounded-md text-xs font-medium text-[#52555E]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={suspendBusy}
+              className="h-10 px-4 bg-orange-600 hover:bg-orange-700 text-white rounded-md text-xs font-semibold disabled:opacity-60"
+            >
+              {suspendBusy ? 'Suspending...' : 'Confirm Suspension'}
+            </button>
+          </div>
+        </form>
+      </Modal>
 
-      {/* Explicit Suspension Confirmation Modal */}
+      {/* Disable Confirmation Modal */}
       <Modal
-        open={suspendModalOpen}
-        onClose={() => setSuspendModalOpen(false)}
+        open={Boolean(disableTarget)}
+        onClose={() => setDisableTarget(null)}
+        title={disableTarget ? `Disable @${disableTarget.username}?` : 'Disable Account'}
+        subtitle="Blocks sign-in across the entire system and terminates all active sessions immediately. Historical records are preserved."
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleConfirmDisable} className="space-y-3">
+          <div>
+            <label className="block text-xs font-medium text-[#18191D] mb-1">Audit Reason (optional)</label>
+            <input
+              type="text"
+              value={disableReason}
+              onChange={(e) => setDisableReason(e.target.value)}
+              placeholder="e.g. Staff departure or access review"
+              className="w-full h-10 px-3 border border-[#E3E1DC] rounded-md text-sm"
+            />
+          </div>
+          <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setDisableTarget(null)}
+              className="h-10 px-4 border border-[#E3E1DC] rounded-md text-xs font-medium text-[#52555E]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={disableBusy}
+              className="h-10 px-4 bg-red-600 hover:bg-red-700 text-white rounded-md text-xs font-semibold disabled:opacity-60"
+            >
+              {disableBusy ? 'Disabling...' : 'Confirm Disable'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Force Logout Confirmation Modal */}
+      <Modal
+        open={Boolean(forceLogoutTarget)}
+        onClose={() => setForceLogoutTarget(null)}
+        title={forceLogoutTarget ? `Force Logout @${forceLogoutTarget.username}?` : 'Force Logout'}
+        subtitle="Immediately invalidates all active sessions across every device for this user."
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleConfirmForceLogout} className="space-y-3">
+          <div>
+            <label className="block text-xs font-medium text-[#18191D] mb-1">
+              Security Reason (min 5 characters) *
+            </label>
+            <input
+              type="text"
+              required
+              minLength={5}
+              value={forceLogoutReason}
+              onChange={(e) => setForceLogoutReason(e.target.value)}
+              placeholder="e.g. Lost laptop or suspicious sign-in activity"
+              className="w-full h-10 px-3 border border-[#E3E1DC] rounded-md text-sm"
+            />
+          </div>
+          <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setForceLogoutTarget(null)}
+              className="h-10 px-4 border border-[#E3E1DC] rounded-md text-xs font-medium text-[#52555E]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={forceLogoutBusy}
+              className="h-10 px-4 bg-red-600 hover:bg-red-700 text-white rounded-md text-xs font-semibold disabled:opacity-60"
+            >
+              {forceLogoutBusy ? 'Terminating...' : 'Terminate All Sessions'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Global Logout Confirmation Modal */}
+      <Modal
+        open={globalLogoutOpen}
+        onClose={() => setGlobalLogoutOpen(false)}
+        title="Confirm Global Logout"
+        subtitle="Immediately invalidates all active sessions and tokens for every Admin and Employee across all devices."
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleConfirmGlobalLogout} className="space-y-3">
+          {globalLogoutErr && (
+            <div className="p-2.5 rounded border border-red-200 bg-red-50 text-xs text-red-800">
+              {globalLogoutErr}
+            </div>
+          )}
+          <div className="p-3 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2 text-xs text-red-900">
+            <AlertTriangle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+            <span>
+              All Administrators and Employees will be signed out immediately and notified. Your Super Admin session (<strong>@{user.username}</strong>) remains active and unaffected.
+            </span>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[#18191D] mb-1">
+              Mandatory Reason (min 5 characters) *
+            </label>
+            <input
+              type="text"
+              required
+              minLength={5}
+              value={globalLogoutReason}
+              onChange={(e) => setGlobalLogoutReason(e.target.value)}
+              placeholder="e.g. Scheduled security maintenance or emergency reset"
+              className="w-full h-10 px-3 border border-[#E3E1DC] rounded-md text-sm"
+            />
+          </div>
+          <label className="flex items-start gap-2 text-xs text-[#18191D]">
+            <input
+              type="checkbox"
+              checked={globalLogoutAck}
+              onChange={(e) => setGlobalLogoutAck(e.target.checked)}
+              className="rounded border-[#E3E1DC] mt-0.5 w-4 h-4 shrink-0"
+            />
+            <span>I confirm I want to immediately sign out all Admin and Employee accounts.</span>
+          </label>
+          <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setGlobalLogoutOpen(false)}
+              className="h-10 px-4 border border-[#E3E1DC] rounded-md text-xs font-medium text-[#52555E]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={globalLogoutBusy}
+              className="h-10 px-4 bg-red-600 hover:bg-red-700 text-white rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>{globalLogoutBusy ? 'Signing Everyone Out...' : 'Execute Global Logout'}</span>
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Explicit Organisation Suspension Confirmation Modal */}
+      <Modal
+        open={suspendOrgModalOpen}
+        onClose={() => setSuspendOrgModalOpen(false)}
         title={`Confirm Organisation ${humanizeCode(accessStatus)}`}
         subtitle="Suspending Dragonkite Kenya Ltd immediately invalidates all staff sessions and locks operational sign-in."
         maxWidthClass="max-w-md"
       >
         <div className="space-y-3 text-sm text-[#18191D]">
           <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-950">
-            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+            <Activity className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
             <div>
               All fleet, client, booking, lease, and accounting data remain intact and untouched. Company Administrators can still submit a payment reference from the lock screen.
             </div>
@@ -1011,7 +2242,7 @@ export function PlatformControlPage({
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => setSuspendModalOpen(false)}
+              onClick={() => setSuspendOrgModalOpen(false)}
               className="h-11 sm:h-9 px-4 border border-[#E3E1DC] rounded-md text-xs font-medium text-[#52555E]"
             >
               Cancel

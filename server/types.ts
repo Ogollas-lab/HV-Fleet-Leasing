@@ -99,7 +99,20 @@ export interface AuthenticatedUser {
   mustChangePassword?: boolean;
   mfaEnabled?: boolean;
   sessionVersion?: number;
+  suspendedUntil?: string | null;
   supportSession?: SupportSessionInfo | null;
+}
+
+export interface SecurityNotificationRecord {
+  id: number;
+  user_id: number;
+  severity: 'INFO' | 'WARNING' | 'CRITICAL';
+  event_type: string;
+  title: string;
+  message: string;
+  actor_username: string | null;
+  is_read: number;
+  created_at: string;
 }
 
 export type DecisionCategory = 'COMMERCIAL' | 'FINANCIAL' | 'OPERATIONS' | 'LEGAL' | 'TECHNICAL';

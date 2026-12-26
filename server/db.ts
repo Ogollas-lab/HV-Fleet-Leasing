@@ -63,6 +63,8 @@ const SQLITE_SCHEMA_SQL = `
     created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     failed_login_attempts INTEGER NOT NULL DEFAULT 0,
     locked_until TEXT,
+    suspended_until TEXT,
+    suspension_reason TEXT,
     last_login_at TEXT,
     updated_at TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -146,6 +148,10 @@ const SQLITE_SCHEMA_SQL = `
     status TEXT NOT NULL CHECK(status IN ('ENQUIRY', 'CONFIRMED', 'CANCELLED', 'CONVERTED')),
     assigned_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     notes TEXT,
+    destination TEXT,
+    purpose_of_hire TEXT,
+    purpose_other_detail TEXT,
+    journey_description TEXT,
     is_demo INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
@@ -167,6 +173,10 @@ const SQLITE_SCHEMA_SQL = `
     return_mileage INTEGER,
     inspection_completed INTEGER NOT NULL DEFAULT 0,
     assigned_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    destination TEXT,
+    purpose_of_hire TEXT,
+    purpose_other_detail TEXT,
+    journey_description TEXT,
     is_demo INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
@@ -392,6 +402,42 @@ const SQLITE_SCHEMA_SQL = `
     revoked_at TEXT
   );
 
+  CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at TEXT NOT NULL,
+    used_at TEXT,
+    requested_ip TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS user_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    session_version INTEGER NOT NULL,
+    ip_address TEXT,
+    user_agent TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    last_seen_at TEXT NOT NULL DEFAULT (datetime('now')),
+    expires_at TEXT NOT NULL,
+    revoked_at TEXT,
+    revoked_reason TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS user_security_notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    severity TEXT NOT NULL CHECK(severity IN ('INFO', 'WARNING', 'CRITICAL')),
+    event_type TEXT NOT NULL,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    actor_username TEXT,
+    is_read INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
   CREATE INDEX IF NOT EXISTS idx_vehicles_status ON vehicles(status);
   CREATE INDEX IF NOT EXISTS idx_bookings_vehicle_dates ON bookings(vehicle_id, collection_at, expected_return_at);
   CREATE INDEX IF NOT EXISTS idx_leases_vehicle_status ON leases(vehicle_id, status);
@@ -401,6 +447,11 @@ const SQLITE_SCHEMA_SQL = `
   CREATE INDEX IF NOT EXISTS idx_incidents_client ON incidents(client_id);
   CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_support_sessions_user ON platform_support_sessions(user_id, revoked_at);
+  CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user ON password_reset_tokens(user_id, used_at);
+  CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id, revoked_at);
+  CREATE INDEX IF NOT EXISTS idx_user_sessions_expires ON user_sessions(expires_at);
+  CREATE INDEX IF NOT EXISTS idx_user_sec_notif_user ON user_security_notifications(user_id, is_read, created_at DESC);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_users_single_platform_dev ON users(role) WHERE role = 'PLATFORM_DEVELOPER';
 `;
 
 const PG_SCHEMA_SQL = `
@@ -420,6 +471,8 @@ const PG_SCHEMA_SQL = `
     created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     failed_login_attempts INTEGER NOT NULL DEFAULT 0,
     locked_until TEXT,
+    suspended_until TEXT,
+    suspension_reason TEXT,
     last_login_at TEXT,
     updated_at TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP::TEXT
@@ -503,6 +556,10 @@ const PG_SCHEMA_SQL = `
     status TEXT NOT NULL CHECK (status IN ('ENQUIRY', 'CONFIRMED', 'CANCELLED', 'CONVERTED')),
     assigned_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     notes TEXT,
+    destination TEXT,
+    purpose_of_hire TEXT,
+    purpose_other_detail TEXT,
+    journey_description TEXT,
     is_demo INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP::TEXT
   );
@@ -524,6 +581,10 @@ const PG_SCHEMA_SQL = `
     return_mileage INTEGER,
     inspection_completed INTEGER NOT NULL DEFAULT 0,
     assigned_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    destination TEXT,
+    purpose_of_hire TEXT,
+    purpose_other_detail TEXT,
+    journey_description TEXT,
     is_demo INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP::TEXT
   );
@@ -749,6 +810,42 @@ const PG_SCHEMA_SQL = `
     revoked_at TEXT
   );
 
+  CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at TEXT NOT NULL,
+    used_at TEXT,
+    requested_ip TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP::TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS user_sessions (
+    id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    session_version INTEGER NOT NULL,
+    ip_address TEXT,
+    user_agent TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP::TEXT,
+    last_seen_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP::TEXT,
+    expires_at TEXT NOT NULL,
+    revoked_at TEXT,
+    revoked_reason TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS user_security_notifications (
+    id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    severity TEXT NOT NULL CHECK(severity IN ('INFO', 'WARNING', 'CRITICAL')),
+    event_type TEXT NOT NULL,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    actor_username TEXT,
+    is_read INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP::TEXT
+  );
+
   CREATE INDEX IF NOT EXISTS idx_vehicles_status ON vehicles(status);
   CREATE INDEX IF NOT EXISTS idx_bookings_vehicle_dates ON bookings(vehicle_id, collection_at, expected_return_at);
   CREATE INDEX IF NOT EXISTS idx_leases_vehicle_status ON leases(vehicle_id, status);
@@ -758,6 +855,11 @@ const PG_SCHEMA_SQL = `
   CREATE INDEX IF NOT EXISTS idx_incidents_client ON incidents(client_id);
   CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_support_sessions_user ON platform_support_sessions(user_id, revoked_at);
+  CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user ON password_reset_tokens(user_id, used_at);
+  CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id, revoked_at);
+  CREATE INDEX IF NOT EXISTS idx_user_sessions_expires ON user_sessions(expires_at);
+  CREATE INDEX IF NOT EXISTS idx_user_sec_notif_user ON user_security_notifications(user_id, is_read, created_at DESC);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_users_single_platform_dev ON users(role) WHERE role = 'PLATFORM_DEVELOPER';
 
   ALTER TABLE users ENABLE ROW LEVEL SECURITY;
   ALTER TABLE vehicle_owners ENABLE ROW LEVEL SECURITY;
@@ -780,6 +882,9 @@ const PG_SCHEMA_SQL = `
   ALTER TABLE organisation_access_control ENABLE ROW LEVEL SECURITY;
   ALTER TABLE organisation_access_history ENABLE ROW LEVEL SECURITY;
   ALTER TABLE platform_support_sessions ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE password_reset_tokens ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE user_sessions ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE user_security_notifications ENABLE ROW LEVEL SECURITY;
 `;
 
 function isValidScryptHash(hash: unknown): boolean {
@@ -927,10 +1032,8 @@ export async function ensurePlatformDeveloperProvisioned(db: AppDatabase): Promi
   if (existing) {
     const nowIso = new Date().toISOString();
     const hasValidHash = isValidScryptHash(existing.password_hash);
-    const forceRotateRequested = process.env.PLATFORM_DEVELOPER_FORCE_ROTATE === 'true';
-
     let repairedHash = existing.password_hash;
-    let nextMustChange = forceRotateRequested ? 1 : Number(existing.must_change_password || 0);
+    let nextMustChange = Number(existing.must_change_password || 0);
     if (!hasValidHash && configuredPassword) {
       const pwError = validateStrongPassword(configuredPassword);
       if (!pwError) {
@@ -1133,10 +1236,42 @@ async function initializeSchema(db: AppDatabase): Promise<void> {
     await db.exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_secret TEXT;');
     await db.exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL;');
     await db.exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TEXT;');
+    await db.exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended_until TEXT;');
+    await db.exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS suspension_reason TEXT;');
     await db.exec('ALTER TABLE contracts ADD COLUMN IF NOT EXISTS document_data_base64 TEXT;');
+    await db.exec('ALTER TABLE bookings ADD COLUMN IF NOT EXISTS destination TEXT;');
+    await db.exec('ALTER TABLE bookings ADD COLUMN IF NOT EXISTS purpose_of_hire TEXT;');
+    await db.exec('ALTER TABLE bookings ADD COLUMN IF NOT EXISTS purpose_other_detail TEXT;');
+    await db.exec('ALTER TABLE bookings ADD COLUMN IF NOT EXISTS journey_description TEXT;');
+    await db.exec('ALTER TABLE leases ADD COLUMN IF NOT EXISTS destination TEXT;');
+    await db.exec('ALTER TABLE leases ADD COLUMN IF NOT EXISTS purpose_of_hire TEXT;');
+    await db.exec('ALTER TABLE leases ADD COLUMN IF NOT EXISTS purpose_other_detail TEXT;');
+    await db.exec('ALTER TABLE leases ADD COLUMN IF NOT EXISTS journey_description TEXT;');
+    await db.exec('CREATE INDEX IF NOT EXISTS idx_bookings_purpose ON bookings(purpose_of_hire);');
+    await db.exec('CREATE INDEX IF NOT EXISTS idx_leases_purpose ON leases(purpose_of_hire);');
     await db.exec("UPDATE users SET role = 'PLATFORM_DEVELOPER' WHERE role = 'DEVELOPER';");
     await db.exec('ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;');
     await db.exec("ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER'));");
+    await db.exec(`
+      CREATE OR REPLACE FUNCTION prevent_super_admin_tampering()
+      RETURNS TRIGGER AS $$
+      BEGIN
+        IF TG_OP = 'DELETE' AND OLD.role = 'PLATFORM_DEVELOPER' THEN
+          RAISE EXCEPTION 'SUPER_ADMIN_PROTECTED: Cannot delete Super Admin account.';
+        END IF;
+        IF TG_OP = 'UPDATE' AND OLD.role = 'PLATFORM_DEVELOPER' THEN
+          IF NEW.role <> 'PLATFORM_DEVELOPER' OR NEW.is_active <> 1 OR NEW.suspended_until IS NOT NULL THEN
+            RAISE EXCEPTION 'SUPER_ADMIN_PROTECTED: Cannot disable, suspend, or downgrade Super Admin account.';
+          END IF;
+        END IF;
+        RETURN COALESCE(NEW, OLD);
+      END;
+      $$ LANGUAGE plpgsql;
+      DROP TRIGGER IF EXISTS trg_protect_super_admin ON users;
+      CREATE TRIGGER trg_protect_super_admin
+      BEFORE UPDATE OR DELETE ON users
+      FOR EACH ROW EXECUTE FUNCTION prevent_super_admin_tampering();
+    `);
     await seedOrganisationAccessDefault(db);
     return;
   }
@@ -1173,6 +1308,8 @@ async function initializeSchema(db: AppDatabase): Promise<void> {
             created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
             failed_login_attempts INTEGER NOT NULL DEFAULT 0,
             locked_until TEXT,
+            suspended_until TEXT,
+            suspension_reason TEXT,
             last_login_at TEXT,
             updated_at TEXT,
             created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -1213,6 +1350,8 @@ async function initializeSchema(db: AppDatabase): Promise<void> {
       ['mfa_enabled', 'INTEGER NOT NULL DEFAULT 0'],
       ['mfa_secret', 'TEXT'],
       ['created_by_user_id', 'INTEGER REFERENCES users(id) ON DELETE SET NULL'],
+      ['suspended_until', 'TEXT'],
+      ['suspension_reason', 'TEXT'],
       ['updated_at', 'TEXT'],
     ];
     for (const [colName, colDef] of addCols) {
@@ -1222,10 +1361,51 @@ async function initializeSchema(db: AppDatabase): Promise<void> {
     }
   }
 
+  // Recreate SQLite DB-level protection triggers for Super Admin (PLATFORM_DEVELOPER)
+  await db.exec(`
+    DROP TRIGGER IF EXISTS trg_protect_super_admin_delete;
+    DROP TRIGGER IF EXISTS trg_protect_super_admin_update;
+    CREATE TRIGGER trg_protect_super_admin_delete
+    BEFORE DELETE ON users
+    WHEN OLD.role = 'PLATFORM_DEVELOPER'
+    BEGIN
+      SELECT RAISE(ABORT, 'SUPER_ADMIN_PROTECTED: Cannot delete Super Admin account.');
+    END;
+    CREATE TRIGGER trg_protect_super_admin_update
+    BEFORE UPDATE ON users
+    WHEN OLD.role = 'PLATFORM_DEVELOPER'
+      AND (NEW.role != 'PLATFORM_DEVELOPER' OR NEW.is_active != 1 OR NEW.suspended_until IS NOT NULL)
+    BEGIN
+      SELECT RAISE(ABORT, 'SUPER_ADMIN_PROTECTED: Cannot disable, suspend, or downgrade Super Admin account.');
+    END;
+  `);
+
   const contractCols = await db.queryAll<{ name: string }>('PRAGMA table_info(contracts)');
   if (!contractCols.some((c) => c.name === 'document_data_base64')) {
     await db.exec('ALTER TABLE contracts ADD COLUMN document_data_base64 TEXT;');
   }
+
+  const journeyCols: Array<[string, string]> = [
+    ['destination', 'TEXT'],
+    ['purpose_of_hire', 'TEXT'],
+    ['purpose_other_detail', 'TEXT'],
+    ['journey_description', 'TEXT'],
+  ];
+  const bookingCols = await db.queryAll<{ name: string }>('PRAGMA table_info(bookings)');
+  for (const [colName, colDef] of journeyCols) {
+    if (!bookingCols.some((c) => c.name === colName)) {
+      await db.exec(`ALTER TABLE bookings ADD COLUMN ${colName} ${colDef};`);
+    }
+  }
+  const leaseCols = await db.queryAll<{ name: string }>('PRAGMA table_info(leases)');
+  for (const [colName, colDef] of journeyCols) {
+    if (!leaseCols.some((c) => c.name === colName)) {
+      await db.exec(`ALTER TABLE leases ADD COLUMN ${colName} ${colDef};`);
+    }
+  }
+  await db.exec('CREATE INDEX IF NOT EXISTS idx_bookings_purpose ON bookings(purpose_of_hire);');
+  await db.exec('CREATE INDEX IF NOT EXISTS idx_leases_purpose ON leases(purpose_of_hire);');
+
   await seedOrganisationAccessDefault(db);
 }
 
@@ -1341,7 +1521,7 @@ export async function seedDemonstrationData(db: AppDatabase, wipeExisting: boole
     const victorId = (await tx.run(insertUserSql, 'victor', 'Victor Ochieng (Co-Owner)', 'victor@dragonkite.co.ke', 'ADMIN', hashPassword('VictorDemo!2026'))).lastInsertRowid;
     const graceId = (await tx.run(insertUserSql, 'grace', 'Grace Wanjiku (Fleet Officer)', 'grace@dragonkite.co.ke', 'EMPLOYEE', hashPassword('EmployeeDemo!2026'))).lastInsertRowid;
     const davidId = (await tx.run(insertUserSql, 'david', 'David Kamau (Leasing Desk)', 'david@dragonkite.co.ke', 'EMPLOYEE', hashPassword('EmployeeDemo!2026'))).lastInsertRowid;
-    await tx.run(insertUserSql, 'devops', 'Platform Developer Demo', 'devops@dragonkite.platform', 'PLATFORM_DEVELOPER', hashPassword('DevOpsDemo!2026'));
+    await tx.run(insertUserSql, 'devops', 'Platform Demo User', 'devops@dragonkite.platform', 'ADMIN', hashPassword('DevOpsDemo!2026'));
 
     const insertOwnerSql = `
       INSERT INTO vehicle_owners (owner_name, contact_phone, contact_email, id_or_company_ref, notes, is_demo)
@@ -1662,7 +1842,7 @@ export async function cleanupProductionDemonstrationData(db: AppDatabase): Promi
     removed.business_decisions = (await tx.run('DELETE FROM business_decisions WHERE is_demo = 1')).changes;
     removed.notifications = (await tx.run('DELETE FROM notifications')).changes;
     removed.users = (
-      await tx.run("DELETE FROM users WHERE LOWER(username) IN ('harold', 'victor', 'grace', 'david', 'devops') AND LOWER(username) != 'stevedev'")
+      await tx.run("DELETE FROM users WHERE LOWER(username) IN ('harold', 'victor', 'grace', 'david', 'devops') AND LOWER(username) != 'stevedev' AND role != 'PLATFORM_DEVELOPER'")
     ).changes;
     removed.audit_logs = (
       await tx.run(

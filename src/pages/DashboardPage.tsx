@@ -101,9 +101,10 @@ interface DashboardData {
 interface DashboardPageProps {
   user: AuthUser;
   onNavigate: (tab: NavTab) => void;
+  viewLens?: 'ALL' | 'ADMIN' | 'EMPLOYEE';
 }
 
-export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
+export function DashboardPage({ user, onNavigate, viewLens = 'ALL' }: DashboardPageProps) {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -226,8 +227,10 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
   }
 
   const fs = data.fleetSummary;
-  const canSeeFinances = hasSensitiveAccess(user);
-  const canNavigateOperations = user.role !== 'PLATFORM_DEVELOPER' || Boolean(user.supportSession);
+  const isEmployeeLens = user.role === 'EMPLOYEE' || (user.role === 'PLATFORM_DEVELOPER' && viewLens === 'EMPLOYEE');
+  const isManagementLens = user.role === 'PLATFORM_DEVELOPER' && viewLens === 'ALL';
+  const canSeeFinances = !isEmployeeLens && hasSensitiveAccess(user);
+  const canNavigateOperations = true;
 
   return (
     <div className="space-y-3">
@@ -235,13 +238,13 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-white border border-[#E3E1DC] rounded-md px-3.5 py-2.5">
         <div className="min-w-0">
           <div className="text-xs text-[#6C707A] break-words">
-            {user.role === 'ADMIN'
-              ? 'Executive Financial & Operations View · Dragonkite Kenya Ltd'
-              : user.role === 'EMPLOYEE'
-              ? 'Operational Desk View · Confidential Financial & Owner Records Restricted'
-              : user.supportSession
-              ? 'Platform Developer View · Audited Support Session Active'
-              : 'Platform Developer Diagnostics View · Confidential Data Locked Until Support Session'}
+            {isEmployeeLens
+              ? user.role === 'PLATFORM_DEVELOPER'
+                ? 'Employee Dashboard · Super Admin Viewing Operations Desk'
+                : 'Operational Desk View · Confidential Financial & Owner Records Restricted'
+              : isManagementLens
+              ? 'Super Admin Management System · Full Platform & Financial Oversight'
+              : 'Admin Dashboard · Executive Financial & Operations View'}
           </div>
           <h2 className="text-base sm:text-lg font-display font-bold text-[#111214] break-words">
             Welcome, {user.fullName}
@@ -267,7 +270,7 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
               Profitability Ledger
             </button>
           )}
-          {user.role === 'PLATFORM_DEVELOPER' && (
+          {isManagementLens && (
             <button
               type="button"
               onClick={() => onNavigate('platform-control')}
@@ -352,7 +355,7 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
             </div>
           </div>
         </div>
-      ) : user.role === 'PLATFORM_DEVELOPER' && data.technicalSummary ? (
+      ) : isManagementLens && data.technicalSummary ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
           <div className="bg-white border border-[#E3E1DC] rounded-md p-3">
             <div className="text-xs font-medium text-[#6C707A]">Database Layer</div>
@@ -380,7 +383,7 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
             <div className="text-lg sm:text-xl font-display font-bold text-[#111214] font-mono-num mt-0.5">
               {fs.TOTAL}
             </div>
-            <div className="text-xs text-[#52555E] mt-0.5">Start an audited support session to view finances</div>
+            <div className="text-xs text-[#52555E] mt-0.5">Full unrestricted Super Admin access active</div>
           </div>
         </div>
       ) : null}

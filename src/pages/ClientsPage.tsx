@@ -3,6 +3,7 @@ import { ArrowLeft, Plus } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import type { AuthUser, ClientRecord } from '../types';
 import { formatDate, formatKSh, hasPerm, hasSensitiveAccess } from '../utils/format';
+import { formatPurposeOfHire } from '../utils/journey';
 import { StatusBadge } from '../components/StatusBadge';
 import { Modal } from '../components/Modal';
 
@@ -284,6 +285,15 @@ export function ClientsPage({ user, globalSearch }: ClientsPageProps) {
                     <div className="text-[#75818A]">
                       {formatDate(String(l.collection_at))} to {formatDate(String(l.expected_return_at))} (
                       {String(l.duration_days)} days)
+                    </div>
+                    <div className="text-[#111214] break-words">
+                      <span className="text-[#6C707A]">Destination: </span>
+                      {l.destination ? String(l.destination) : 'Not recorded'}
+                      <span className="text-[#6C707A]"> · Purpose of Hire: </span>
+                      {formatPurposeOfHire(
+                        l.purpose_of_hire as string | null | undefined,
+                        l.purpose_other_detail as string | null | undefined
+                      )}
                     </div>
                     <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono-num text-[#202B33]">
                       <span>Charged: {formatKSh(Number(l.agreed_charge_cents))}</span>

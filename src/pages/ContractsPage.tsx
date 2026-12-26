@@ -3,6 +3,7 @@ import { Download, Eye, Lock, Plus, Printer, Upload } from 'lucide-react';
 import { apiRequest, downloadProtectedDocument } from '../api/client';
 import type { AuthUser, ClientRecord, VehicleRecord } from '../types';
 import { formatDate, hasSensitiveAccess } from '../utils/format';
+import { formatPurposeOfHire } from '../utils/journey';
 import { StatusBadge } from '../components/StatusBadge';
 import { Modal } from '../components/Modal';
 
@@ -21,6 +22,11 @@ interface ContractItem {
   registration_number: string | null;
   client_name: string | null;
   owner_name: string | null;
+  lease_ref?: string | null;
+  lease_destination?: string | null;
+  lease_purpose_of_hire?: string | null;
+  lease_purpose_other_detail?: string | null;
+  lease_journey_description?: string | null;
   created_at: string;
 }
 
@@ -432,6 +438,37 @@ export function ContractsPage({ user }: ContractsPageProps) {
                   <span className="text-[#75818A]">Vehicle Owner: </span>
                   <span className="font-semibold text-[#172B3A]">{viewingContract.owner_name}</span>
                 </div>
+              )}
+              {viewingContract.lease_ref && (
+                <div>
+                  <span className="text-[#75818A]">Linked Lease: </span>
+                  <span className="font-mono-num font-semibold text-[#172B3A]">{viewingContract.lease_ref}</span>
+                </div>
+              )}
+              {(viewingContract.lease_destination || viewingContract.lease_purpose_of_hire) && (
+                <>
+                  <div className="sm:col-span-2">
+                    <span className="text-[#75818A]">Destination: </span>
+                    <span className="font-medium text-[#111214] break-words">
+                      {viewingContract.lease_destination || 'Not recorded'}
+                    </span>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <span className="text-[#75818A]">Purpose of Hire: </span>
+                    <span className="font-medium text-[#111214] break-words">
+                      {formatPurposeOfHire(
+                        viewingContract.lease_purpose_of_hire,
+                        viewingContract.lease_purpose_other_detail
+                      )}
+                    </span>
+                  </div>
+                  {viewingContract.lease_journey_description && (
+                    <div className="sm:col-span-2">
+                      <span className="text-[#75818A]">Journey Details: </span>
+                      <span className="text-[#202B33] break-words">{viewingContract.lease_journey_description}</span>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 

@@ -145,7 +145,7 @@ export function GovernancePage({ user, onDemoReset }: GovernancePageProps) {
       if (canViewAudit) {
         promises.push(loadAuditLogs());
       }
-      if (canManageUsers && (user.role !== 'PLATFORM_DEVELOPER' || Boolean(user.supportSession))) {
+      if (canManageUsers) {
         promises.push(
           apiRequest<{ users: ManagedUser[] }>('/users')
             .then((r) => setUsers(r.users))

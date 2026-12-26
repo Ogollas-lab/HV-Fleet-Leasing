@@ -18,13 +18,18 @@ import {
   Search,
   Terminal,
   AlertTriangle,
-  Eye,
   Lock,
   Unlock,
   LifeBuoy,
   UserCog,
+  User as UserIcon,
 } from 'lucide-react';
-import type { AuthUser, NotificationRecord, OrgAccessPublicInfo } from '../types';
+import type {
+  AuthUser,
+  NotificationRecord,
+  OrgAccessPublicInfo,
+  SecurityNotificationRecord,
+} from '../types';
 import { apiRequest, setSessionToken } from '../api/client';
 import { Modal } from './Modal';
 import { formatDateTime, humanizeCode } from '../utils/format';
@@ -55,6 +60,7 @@ interface LayoutProps {
   viewLens: DeveloperViewLens;
   onViewLensChange: (lens: DeveloperViewLens) => void;
   notifications: NotificationRecord[];
+  securityNotifications?: SecurityNotificationRecord[];
   onRefreshNotifications: () => void;
   onRevokeSupportSession?: () => Promise<void>;
   onLogout: () => void;
@@ -74,16 +80,16 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { id: 'platform-control', label: 'Platform Control', icon: Terminal, roles: ['PLATFORM_DEVELOPER'] },
   { id: 'dashboard', label: 'Overview', icon: LayoutDashboard, roles: ['ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER'] },
-  { id: 'vehicles', label: 'Vehicles', icon: Car, roles: ['ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER'], requiresSupportSession: true },
-  { id: 'clients', label: 'Clients', icon: Users, roles: ['ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER'], requiresSupportSession: true },
-  { id: 'bookings-leases', label: 'Bookings & Leases', icon: CalendarClock, roles: ['ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER'], requiresSupportSession: true },
-  { id: 'payments', label: 'Payments', icon: CreditCard, roles: ['ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER'], requiresSupportSession: true },
-  { id: 'finance', label: 'Ownership & Profit', icon: TrendingUp, roles: ['ADMIN', 'PLATFORM_DEVELOPER'], requiresSupportSession: true },
-  { id: 'maintenance', label: 'Maintenance & Incidents', icon: Wrench, roles: ['ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER'], requiresSupportSession: true },
-  { id: 'contracts', label: 'Contracts & Docs', icon: FileText, roles: ['ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER'], requiresSupportSession: true },
-  { id: 'reports', label: 'Reports', icon: BarChart3, roles: ['ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER'], requiresSupportSession: true },
+  { id: 'vehicles', label: 'Vehicles', icon: Car, roles: ['ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER'] },
+  { id: 'clients', label: 'Clients', icon: Users, roles: ['ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER'] },
+  { id: 'bookings-leases', label: 'Bookings & Leases', icon: CalendarClock, roles: ['ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER'] },
+  { id: 'payments', label: 'Payments', icon: CreditCard, roles: ['ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER'] },
+  { id: 'finance', label: 'Ownership & Profit', icon: TrendingUp, roles: ['ADMIN', 'PLATFORM_DEVELOPER'] },
+  { id: 'maintenance', label: 'Maintenance & Incidents', icon: Wrench, roles: ['ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER'] },
+  { id: 'contracts', label: 'Contracts & Docs', icon: FileText, roles: ['ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER'] },
+  { id: 'reports', label: 'Reports', icon: BarChart3, roles: ['ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER'] },
   { id: 'help-support', label: 'Help & Support', icon: LifeBuoy, roles: ['ADMIN', 'EMPLOYEE', 'PLATFORM_DEVELOPER'] },
-  { id: 'staff-access', label: 'Staff & Access', icon: UserCog, roles: ['ADMIN', 'PLATFORM_DEVELOPER'], requiresSupportSession: true },
+  { id: 'staff-access', label: 'Staff & Access', icon: UserCog, roles: ['ADMIN', 'PLATFORM_DEVELOPER'] },
   { id: 'governance', label: 'Governance & Audit', icon: ShieldCheck, roles: ['ADMIN', 'PLATFORM_DEVELOPER'] },
 ];
 
@@ -96,6 +102,7 @@ export function Layout({
   viewLens,
   onViewLensChange,
   notifications,
+  securityNotifications = [],
   onRefreshNotifications,
   onRevokeSupportSession,
   onLogout,
@@ -106,9 +113,15 @@ export function Layout({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [accountModalTab, setAccountModalTab] = useState<'password' | 'profile'>('password');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [pwdMsg, setPwdMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [profileFullName, setProfileFullName] = useState(user.fullName);
+  const [profileEmail, setProfileEmail] = useState(user.email);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileMsg, setProfileMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const hasGovernanceAccess =
     user.role === 'ADMIN' ||
@@ -120,12 +133,11 @@ export function Layout({
   const visibleNav = NAV_ITEMS.filter((item) => {
     if (user.role === 'PLATFORM_DEVELOPER') {
       if (!item.roles.includes('PLATFORM_DEVELOPER')) return false;
-      if (item.requiresSupportSession && !user.supportSession) return false;
-      if (
-        viewLens === 'EMPLOYEE' &&
-        (item.id === 'finance' || item.id === 'staff-access' || item.id === 'governance')
-      ) {
-        return false;
+      if (viewLens === 'EMPLOYEE') {
+        return !['platform-control', 'finance', 'staff-access', 'governance'].includes(item.id);
+      }
+      if (viewLens === 'ADMIN') {
+        return item.id !== 'platform-control';
       }
       return true;
     }
@@ -136,7 +148,9 @@ export function Layout({
   });
 
   const currentItem = visibleNav.find((n) => n.id === activeTab) || visibleNav[0];
-  const unreadCount = notifications.filter((n) => n.is_read === 0).length;
+  const unreadCount =
+    notifications.filter((n) => n.is_read === 0).length +
+    securityNotifications.filter((n) => n.is_read === 0).length;
 
   const handleMarkAllRead = async () => {
     await apiRequest('/notifications/read-all', { method: 'POST' });
@@ -160,9 +174,29 @@ export function Layout({
     onSelectTab(allowed ? desiredTab : 'dashboard');
   };
 
+  const handleSecurityNotificationClick = async (n: SecurityNotificationRecord) => {
+    if (!n.is_read) {
+      await apiRequest(`/notifications/security/${n.id}/read`, { method: 'POST' }).catch(() => {});
+      onRefreshNotifications();
+    }
+  };
+
+  const openAccountModal = (tab: 'password' | 'profile') => {
+    setAccountModalTab(tab);
+    setPwdMsg(null);
+    setProfileMsg(null);
+    setProfileFullName(user.fullName);
+    setProfileEmail(user.email);
+    setPasswordModalOpen(true);
+  };
+
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPwdMsg(null);
+    if (confirmNewPassword && newPassword !== confirmNewPassword) {
+      setPwdMsg({ type: 'err', text: 'New password and confirmation do not match.' });
+      return;
+    }
     try {
       const res = await apiRequest<{ user?: AuthUser; sessionToken?: string }>('/auth/change-password', {
         method: 'POST',
@@ -177,8 +211,29 @@ export function Layout({
       setPwdMsg({ type: 'ok', text: 'Password updated successfully.' });
       setCurrentPassword('');
       setNewPassword('');
+      setConfirmNewPassword('');
+      onRefreshNotifications();
     } catch (err) {
       setPwdMsg({ type: 'err', text: err instanceof Error ? err.message : 'Failed to update password.' });
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setProfileMsg(null);
+    setProfileSaving(true);
+    try {
+      const res = await apiRequest<{ ok: boolean; user: AuthUser }>('/auth/profile', {
+        method: 'PATCH',
+        body: JSON.stringify({ fullName: profileFullName, email: profileEmail }),
+      });
+      onUserUpdated(res.user);
+      setProfileMsg({ type: 'ok', text: 'Account details updated successfully.' });
+      onRefreshNotifications();
+    } catch (err) {
+      setProfileMsg({ type: 'err', text: err instanceof Error ? err.message : 'Failed to update account details.' });
+    } finally {
+      setProfileSaving(false);
     }
   };
 
@@ -201,7 +256,11 @@ export function Layout({
               ? 'Administrator Console'
               : user.role === 'EMPLOYEE'
               ? 'Operations Desk'
-              : 'Platform Developer'}
+              : viewLens === 'EMPLOYEE'
+              ? 'Employee Dashboard'
+              : viewLens === 'ADMIN'
+              ? 'Admin Dashboard'
+              : 'Management System'}
           </div>
         </div>
       </div>
@@ -241,11 +300,11 @@ export function Layout({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setPasswordModalOpen(true)}
+            onClick={() => openAccountModal('profile')}
             className="flex-1 min-h-[44px] lg:min-h-[38px] flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white/85 bg-white/10 hover:bg-white/15 rounded transition-colors whitespace-nowrap"
           >
-            <KeyRound className="w-3.5 h-3.5" />
-            <span>Password</span>
+            <UserIcon className="w-3.5 h-3.5" />
+            <span>Account</span>
           </button>
           <button
             type="button"
@@ -351,7 +410,7 @@ export function Layout({
                   <div className="fixed inset-0 z-30" onClick={() => setNotifOpen(false)} aria-hidden="true" />
                   <div className="fixed inset-x-3 top-16 sm:inset-x-auto sm:top-full sm:absolute sm:right-0 sm:mt-2 sm:w-96 max-w-full sm:max-w-sm bg-white border border-[#E3E1DC] rounded-lg shadow-xl z-40 overflow-hidden">
                     <div className="px-4 py-3 border-b border-[#E3E1DC] flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-[#111214]">Operational Alerts</span>
+                      <span className="text-sm font-semibold text-[#111214]">Alerts &amp; Notices</span>
                       {unreadCount > 0 && (
                         <button
                           type="button"
@@ -362,37 +421,86 @@ export function Layout({
                         </button>
                       )}
                     </div>
-                    <div className="max-h-[65dvh] sm:max-h-80 overflow-y-auto divide-y divide-[#E3E1DC]">
-                      {notifications.length === 0 ? (
-                        <div className="p-4 text-sm text-[#6C707A]">No active operational reminders.</div>
-                      ) : (
-                        notifications.map((n) => (
-                          <button
-                            key={n.id}
-                            type="button"
-                            onClick={() => handleNotificationClick(n)}
-                            className={`w-full text-left p-3.5 text-sm hover:bg-[#F4F3F0] transition-colors ${
-                              n.is_read ? 'bg-white' : 'bg-amber-50/50'
-                            }`}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <span className="font-medium text-[#111214] break-words min-w-0">{n.title}</span>
-                              <span
-                                className={`text-[11px] font-medium shrink-0 ${
-                                  n.severity === 'CRITICAL'
-                                    ? 'text-red-700'
-                                    : n.severity === 'WARNING'
-                                    ? 'text-amber-700'
-                                    : 'text-[#52555E]'
+                    <div className="max-h-[65dvh] sm:max-h-96 overflow-y-auto divide-y divide-[#E3E1DC]">
+                      {securityNotifications.length > 0 && (
+                        <div>
+                          <div className="px-3.5 py-1.5 bg-[#F4F3F0] text-[10px] font-semibold uppercase tracking-wider text-[#52555E]">
+                            Account &amp; Security Alerts
+                          </div>
+                          <div className="divide-y divide-[#E3E1DC]">
+                            {securityNotifications.map((sn) => (
+                              <button
+                                key={`sec-${sn.id}`}
+                                type="button"
+                                onClick={() => void handleSecurityNotificationClick(sn)}
+                                className={`w-full text-left p-3.5 text-sm hover:bg-[#F4F3F0] transition-colors ${
+                                  sn.is_read ? 'bg-white' : 'bg-red-50/45'
                                 }`}
                               >
-                                {n.severity}
-                              </span>
-                            </div>
-                            <p className="text-xs text-[#52555E] mt-1 leading-relaxed break-words">{n.message}</p>
-                          </button>
-                        ))
+                                <div className="flex items-start justify-between gap-2">
+                                  <span className="font-semibold text-[#111214] break-words min-w-0">
+                                    {sn.title}
+                                  </span>
+                                  <span
+                                    className={`text-[10px] font-semibold shrink-0 ${
+                                      sn.severity === 'CRITICAL'
+                                        ? 'text-red-700'
+                                        : sn.severity === 'WARNING'
+                                        ? 'text-amber-700'
+                                        : 'text-[#52555E]'
+                                    }`}
+                                  >
+                                    {sn.severity}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-[#52555E] mt-1 leading-relaxed break-words">
+                                  {sn.message}
+                                </p>
+                                <div className="text-[10px] text-[#6C707A] mt-1">
+                                  {formatDateTime(sn.created_at)}
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
                       )}
+                      <div>
+                        {securityNotifications.length > 0 && (
+                          <div className="px-3.5 py-1.5 bg-[#F4F3F0] text-[10px] font-semibold uppercase tracking-wider text-[#52555E]">
+                            Operational Alerts
+                          </div>
+                        )}
+                        {notifications.length === 0 ? (
+                          <div className="p-4 text-sm text-[#6C707A]">No active operational reminders.</div>
+                        ) : (
+                          notifications.map((n) => (
+                            <button
+                              key={n.id}
+                              type="button"
+                              onClick={() => handleNotificationClick(n)}
+                              className={`w-full text-left p-3.5 text-sm hover:bg-[#F4F3F0] transition-colors ${
+                                n.is_read ? 'bg-white' : 'bg-amber-50/50'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <span className="font-medium text-[#111214] break-words min-w-0">{n.title}</span>
+                                <span
+                                  className={`text-[11px] font-medium shrink-0 ${
+                                    n.severity === 'CRITICAL'
+                                      ? 'text-red-700'
+                                      : n.severity === 'WARNING'
+                                      ? 'text-amber-700'
+                                      : 'text-[#52555E]'
+                                  }`}
+                                >
+                                  {n.severity}
+                                </span>
+                              </div>
+                              <p className="text-xs text-[#52555E] mt-1 leading-relaxed break-words">{n.message}</p>
+                            </button>
+                          ))
+                        )}
+                      </div>
                     </div>
                   </div>
                 </>
@@ -401,62 +509,73 @@ export function Layout({
           </div>
         </header>
 
-        {/* Persistent Platform Developer Banner (Explicit, Non-Impersonating) */}
+        {/* Persistent Super Admin 3-Interface Switcher (Visible ONLY to SteveDev / PLATFORM_DEVELOPER) */}
         {user.role === 'PLATFORM_DEVELOPER' && (
           <div className="bg-[#181A1F] text-white border-b border-[#F59E0B]/35 px-3 sm:px-5 py-2 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 text-xs">
-            <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
-              {user.supportSession ? (
-                <Unlock className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
-              ) : (
+            <div className="flex items-start sm:items-center gap-2 min-w-0">
+              {user.supportSession?.mode === 'READ_ONLY' ? (
                 <Lock className="w-3.5 h-3.5 text-[#F59E0B] shrink-0 mt-0.5 sm:mt-0" />
+              ) : (
+                <Unlock className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
               )}
-              <div className="min-w-0 flex-1 leading-snug">
-                <span className="font-semibold text-[#F59E0B] mr-1.5">Platform Developer ({user.username}):</span>
-                {user.supportSession ? (
-                  <span className="text-white/85 break-words">
-                    {humanizeCode(user.supportSession.mode)} Support Active &bull; Expires{' '}
-                    {formatDateTime(user.supportSession.expiresAt)}
-                  </span>
-                ) : (
-                  <span className="text-white/75 break-words">
-                    Operational &amp; confidential views locked. Start an audited support session in Platform Control to inspect.
-                  </span>
-                )}
+              <div className="min-w-0 leading-snug">
+                <span className="font-semibold text-[#F59E0B]">Super Admin ({user.username})</span>
+                <span className="text-white/50 mx-1.5">&middot;</span>
+                <span className="text-white/85">
+                  Viewing{' '}
+                  <strong className="text-white">
+                    {viewLens === 'EMPLOYEE'
+                      ? 'Employee Dashboard'
+                      : viewLens === 'ADMIN'
+                      ? 'Admin Dashboard'
+                      : 'Management System'}
+                  </strong>
+                  {user.supportSession
+                    ? ` (${humanizeCode(user.supportSession.mode)} until ${formatDateTime(user.supportSession.expiresAt)})`
+                    : ''}
+                </span>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {user.supportSession && (
-                <label className="inline-flex items-center gap-1.5 text-[11px] text-white/75">
-                  <Eye className="w-3.5 h-3.5 text-[#F59E0B] shrink-0" />
-                  <span>UI Lens:</span>
-                  <select
-                    value={viewLens}
-                    onChange={(e) => onViewLensChange(e.target.value as DeveloperViewLens)}
-                    className="min-h-[36px] sm:h-7 px-2 rounded bg-[#111214] border border-white/20 text-xs text-white"
-                  >
-                    <option value="ALL">Full Platform View</option>
-                    <option value="ADMIN">Admin Perspective</option>
-                    <option value="EMPLOYEE">Employee Perspective</option>
-                  </select>
-                </label>
-              )}
-              {activeTab !== 'platform-control' && (
-                <button
-                  type="button"
-                  onClick={() => onSelectTab('platform-control')}
-                  className="min-h-[36px] sm:h-7 px-2.5 rounded bg-[#F59E0B] text-[#111214] font-semibold text-[11px] whitespace-nowrap"
-                >
-                  Platform Control
-                </button>
-              )}
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              <div
+                className="inline-flex items-center p-0.5 rounded-lg bg-[#111214] border border-white/15"
+                role="tablist"
+                aria-label="Switch active interface"
+              >
+                {(
+                  [
+                    { id: 'ALL', label: 'Management' },
+                    { id: 'ADMIN', label: 'Admin' },
+                    { id: 'EMPLOYEE', label: 'Employee' },
+                  ] as const
+                ).map((mode) => {
+                  const active = viewLens === mode.id;
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => onViewLensChange(mode.id)}
+                      className={`min-h-[32px] sm:min-h-[28px] px-2.5 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-[#F59E0B] text-[#111214]'
+                          : 'text-white/70 hover:text-white hover:bg-white/10'
+                      }`}
+                    >
+                      {mode.label}
+                    </button>
+                  );
+                })}
+              </div>
               {user.supportSession && onRevokeSupportSession && (
                 <button
                   type="button"
                   onClick={() => void onRevokeSupportSession()}
-                  className="min-h-[36px] sm:h-7 px-2.5 rounded bg-red-600 hover:bg-red-700 text-white font-semibold text-[11px] whitespace-nowrap"
+                  className="min-h-[32px] sm:min-h-[28px] px-2.5 rounded-md bg-red-600 hover:bg-red-700 text-white font-semibold text-[11px] whitespace-nowrap"
                 >
-                  Revoke Support
+                  Revoke Audit Lock
                 </button>
               )}
             </div>
@@ -499,69 +618,181 @@ export function Layout({
         </main>
       </div>
 
-      {/* Password Update Modal */}
+      {/* My Account & Password Modal */}
       <Modal
         open={passwordModalOpen}
         onClose={() => setPasswordModalOpen(false)}
-        title="Change Account Password"
-        subtitle="Minimum 10 characters with uppercase, lowercase, a digit, and a symbol. All updates are audited."
+        title="My Account & Password"
+        subtitle={`Signed in as @${user.username} (${humanizeCode(user.role)}). All changes are audited.`}
         maxWidthClass="max-w-md"
       >
-        <form onSubmit={handleChangePassword} className="space-y-4">
-          {pwdMsg && (
-            <div
-              className={`p-3 rounded text-sm border ${
-                pwdMsg.type === 'ok'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                  : 'bg-red-50 border-red-200 text-red-800'
-              }`}
-            >
-              {pwdMsg.text}
-            </div>
-          )}
-          <div>
-            <label htmlFor="curr-pwd" className="block text-sm font-medium text-[#18191D] mb-1">
-              Current Password
-            </label>
-            <input
-              id="curr-pwd"
-              type="password"
-              required
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full h-11 px-3 border border-[#E3E1DC] rounded-md text-base sm:text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="new-pwd" className="block text-sm font-medium text-[#18191D] mb-1">
-              New Password
-            </label>
-            <input
-              id="new-pwd"
-              type="password"
-              required
-              minLength={10}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full h-11 px-3 border border-[#E3E1DC] rounded-md text-base sm:text-sm"
-            />
-          </div>
-          <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+        <div className="space-y-4">
+          <div className="inline-flex w-full p-1 rounded-lg bg-[#F4F3F0] border border-[#E3E1DC]">
             <button
               type="button"
-              onClick={() => setPasswordModalOpen(false)}
-              className="h-11 px-4 border border-[#E3E1DC] rounded-md text-sm font-medium text-[#52555E] hover:bg-[#F4F3F0]"
+              onClick={() => setAccountModalTab('profile')}
+              className={`flex-1 h-9 rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                accountModalTab === 'profile'
+                  ? 'bg-white text-[#111214] shadow-sm'
+                  : 'text-[#52555E] hover:text-[#111214]'
+              }`}
             >
-              Cancel
+              <UserIcon className="w-3.5 h-3.5" />
+              <span>Account Details</span>
             </button>
             <button
-              type="submit"
-              className="h-11 px-5 bg-[#111214] text-white rounded-md text-sm font-medium hover:bg-[#23262B]"
+              type="button"
+              onClick={() => setAccountModalTab('password')}
+              className={`flex-1 h-9 rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                accountModalTab === 'password'
+                  ? 'bg-white text-[#111214] shadow-sm'
+                  : 'text-[#52555E] hover:text-[#111214]'
+              }`}
             >
-              Update Password
+              <KeyRound className="w-3.5 h-3.5" />
+              <span>Change Password</span>
             </button>
           </div>
-        </form>
+
+          {accountModalTab === 'profile' ? (
+            <form onSubmit={handleSaveProfile} className="space-y-4">
+              {profileMsg && (
+                <div
+                  className={`p-3 rounded text-sm border ${
+                    profileMsg.type === 'ok'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-red-50 border-red-200 text-red-800'
+                  }`}
+                >
+                  {profileMsg.text}
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-medium text-[#6C707A] mb-1">Username (Read-only)</label>
+                <input
+                  type="text"
+                  disabled
+                  value={`@${user.username}`}
+                  className="w-full h-10 px-3 border border-[#E3E1DC] bg-[#F4F3F0] rounded-md text-sm text-[#52555E] font-mono-num"
+                />
+              </div>
+              <div>
+                <label htmlFor="profile-fullname" className="block text-sm font-medium text-[#18191D] mb-1">
+                  Full Name
+                </label>
+                <input
+                  id="profile-fullname"
+                  type="text"
+                  required
+                  minLength={2}
+                  value={profileFullName}
+                  onChange={(e) => setProfileFullName(e.target.value)}
+                  className="w-full h-11 px-3 border border-[#E3E1DC] rounded-md text-base sm:text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="profile-email" className="block text-sm font-medium text-[#18191D] mb-1">
+                  Email Address
+                </label>
+                <input
+                  id="profile-email"
+                  type="email"
+                  required
+                  value={profileEmail}
+                  onChange={(e) => setProfileEmail(e.target.value)}
+                  className="w-full h-11 px-3 border border-[#E3E1DC] rounded-md text-base sm:text-sm"
+                />
+              </div>
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setPasswordModalOpen(false)}
+                  className="h-11 px-4 border border-[#E3E1DC] rounded-md text-sm font-medium text-[#52555E] hover:bg-[#F4F3F0]"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={profileSaving}
+                  className="h-11 px-5 bg-[#111214] text-white rounded-md text-sm font-medium hover:bg-[#23262B] disabled:opacity-60"
+                >
+                  {profileSaving ? 'Saving...' : 'Save Details'}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleChangePassword} className="space-y-4">
+              {pwdMsg && (
+                <div
+                  className={`p-3 rounded text-sm border ${
+                    pwdMsg.type === 'ok'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-red-50 border-red-200 text-red-800'
+                  }`}
+                >
+                  {pwdMsg.text}
+                </div>
+              )}
+              <div>
+                <label htmlFor="curr-pwd" className="block text-sm font-medium text-[#18191D] mb-1">
+                  Current Password
+                </label>
+                <input
+                  id="curr-pwd"
+                  type="password"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="w-full h-11 px-3 border border-[#E3E1DC] rounded-md text-base sm:text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="new-pwd" className="block text-sm font-medium text-[#18191D] mb-1">
+                  New Password
+                </label>
+                <input
+                  id="new-pwd"
+                  type="password"
+                  required
+                  minLength={10}
+                  placeholder="Min 10 chars, upper, lower, digit & symbol"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full h-11 px-3 border border-[#E3E1DC] rounded-md text-base sm:text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="confirm-new-pwd" className="block text-sm font-medium text-[#18191D] mb-1">
+                  Confirm New Password
+                </label>
+                <input
+                  id="confirm-new-pwd"
+                  type="password"
+                  required
+                  minLength={10}
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  className="w-full h-11 px-3 border border-[#E3E1DC] rounded-md text-base sm:text-sm"
+                />
+              </div>
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setPasswordModalOpen(false)}
+                  className="h-11 px-4 border border-[#E3E1DC] rounded-md text-sm font-medium text-[#52555E] hover:bg-[#F4F3F0]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="h-11 px-5 bg-[#111214] text-white rounded-md text-sm font-medium hover:bg-[#23262B]"
+                >
+                  Update Password
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
       </Modal>
     </div>
   );

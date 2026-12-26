@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react';
-import { KeyRound, LogOut, ShieldCheck } from 'lucide-react';
+import { Check, Eye, EyeOff, KeyRound, LogOut, ShieldCheck } from 'lucide-react';
 import {
   apiRequest,
   setOrgSuspendedHandler,
   setSessionToken,
   setUnauthorizedHandler,
 } from './api/client';
-import type { AuthUser, NotificationRecord, OrgAccessPublicInfo } from './types';
+import type {
+  AuthUser,
+  NotificationRecord,
+  OrgAccessPublicInfo,
+  SecurityNotificationRecord,
+} from './types';
 import { Layout, type DeveloperViewLens, type NavTab } from './components/Layout';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -23,9 +28,47 @@ import { StaffAccessPage } from './pages/StaffAccessPage';
 import { GovernancePage } from './pages/GovernancePage';
 import { PlatformControlPage } from './pages/PlatformControlPage';
 
+const SUPER_ADMIN_LENS_KEY = 'dk_super_admin_lens';
+
+function readSavedSuperAdminLens(): DeveloperViewLens {
+  try {
+    const raw = window.sessionStorage.getItem(SUPER_ADMIN_LENS_KEY);
+    if (raw === 'ALL' || raw === 'ADMIN' || raw === 'EMPLOYEE') return raw;
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'ALL';
+}
+
+function saveSuperAdminLens(lens: DeveloperViewLens | null): void {
+  try {
+    if (!lens) {
+      window.sessionStorage.removeItem(SUPER_ADMIN_LENS_KEY);
+    } else {
+      window.sessionStorage.setItem(SUPER_ADMIN_LENS_KEY, lens);
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+function normalizeUrlToRootIfAuthPath(): void {
+  const path = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  if (
+    path === '/system-management' ||
+    path === '/developer-access' ||
+    path === '/admin-login' ||
+    path === '/employee-login'
+  ) {
+    window.history.replaceState({}, '', '/');
+  }
+}
+
 interface BootstrapStatus {
   setupRequired: boolean;
   requiresSetupToken: boolean;
+  managementSetupAvailable?: boolean;
+  managementSetupRequiresToken?: boolean;
   demoToolsEnabled: boolean;
   orgAccess?: OrgAccessPublicInfo;
 }
@@ -42,6 +85,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [viewLens, setViewLens] = useState<DeveloperViewLens>('ALL');
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
+  const [securityNotifications, setSecurityNotifications] = useState<SecurityNotificationRecord[]>([]);
   const [globalSearch, setGlobalSearch] = useState('');
   const [resetEpoch, setResetEpoch] = useState(0);
 
@@ -51,11 +95,16 @@ export default function App() {
   const [tempConfirmPwd, setTempConfirmPwd] = useState('');
   const [tempPwdError, setTempPwdError] = useState<string | null>(null);
   const [tempPwdSaving, setTempPwdSaving] = useState(false);
+  const [showTempPwd, setShowTempPwd] = useState(false);
 
   const loadNotifications = async () => {
     try {
-      const res = await apiRequest<{ notifications: NotificationRecord[] }>('/notifications');
+      const res = await apiRequest<{
+        notifications: NotificationRecord[];
+        securityNotifications?: SecurityNotificationRecord[];
+      }>('/notifications');
       setNotifications(res.notifications);
+      setSecurityNotifications(res.securityNotifications || []);
     } catch {
       // Ignore if unauthenticated or password change required
     }
@@ -85,6 +134,8 @@ export default function App() {
     setUnauthorizedHandler(() => {
       setSessionToken(null);
       setUser(null);
+      setNotifications([]);
+      setSecurityNotifications([]);
       setActiveTab('dashboard');
       void loadBootstrapStatus();
     });
@@ -105,7 +156,15 @@ export default function App() {
             setOrgAccess(res.orgAccess);
           }
           if (res.user.role === 'PLATFORM_DEVELOPER') {
-            setActiveTab('platform-control');
+            const savedLens = readSavedSuperAdminLens();
+            setViewLens(savedLens);
+            setActiveTab(savedLens === 'ALL' ? 'platform-control' : 'dashboard');
+            normalizeUrlToRootIfAuthPath();
+          } else {
+            setViewLens('ALL');
+            setActiveTab('dashboard');
+            saveSuperAdminLens(null);
+            normalizeUrlToRootIfAuthPath();
           }
           if (!res.user.mustChangePassword) {
             void loadNotifications();
@@ -124,14 +183,33 @@ export default function App() {
     };
   }, []);
 
-  const handleLoginSuccess = (authedUser: AuthUser, loginOrgAccess?: OrgAccessPublicInfo) => {
+  const handleLoginSuccess = (
+    authedUser: AuthUser,
+    loginOrgAccess?: OrgAccessPublicInfo,
+    loginPortal?: AuthUser['role']
+  ) => {
     setUser(authedUser);
     if (loginOrgAccess) {
       setOrgAccess(loginOrgAccess);
     }
-    setBootstrapStatus((prev) => ({ ...prev, setupRequired: false }));
-    setActiveTab(authedUser.role === 'PLATFORM_DEVELOPER' ? 'platform-control' : 'dashboard');
-    setViewLens('ALL');
+    setBootstrapStatus((prev) => ({
+      ...prev,
+      setupRequired: authedUser.role === 'PLATFORM_DEVELOPER' ? prev.setupRequired : false,
+      managementSetupAvailable:
+        authedUser.role === 'PLATFORM_DEVELOPER' ? false : prev.managementSetupAvailable,
+    }));
+    if (authedUser.role === 'PLATFORM_DEVELOPER') {
+      const nextLens: DeveloperViewLens =
+        loginPortal === 'EMPLOYEE' ? 'EMPLOYEE' : loginPortal === 'ADMIN' ? 'ADMIN' : 'ALL';
+      setViewLens(nextLens);
+      saveSuperAdminLens(nextLens);
+      setActiveTab(nextLens === 'ALL' ? 'platform-control' : 'dashboard');
+    } else {
+      setViewLens('ALL');
+      saveSuperAdminLens(null);
+      setActiveTab('dashboard');
+    }
+    normalizeUrlToRootIfAuthPath();
     setGlobalSearch('');
     if (!authedUser.mustChangePassword) {
       void loadNotifications();
@@ -145,8 +223,11 @@ export default function App() {
       setSessionToken(null);
       setUser(null);
       setNotifications([]);
+      setSecurityNotifications([]);
       setActiveTab('dashboard');
       setViewLens('ALL');
+      saveSuperAdminLens(null);
+      normalizeUrlToRootIfAuthPath();
       setTempCurrentPwd('');
       setTempNewPwd('');
       setTempConfirmPwd('');
@@ -158,8 +239,9 @@ export default function App() {
   const handleRevokeSupportSession = async () => {
     await apiRequest('/platform/support-access/revoke', { method: 'POST' });
     await refreshCurrentUser();
-    setActiveTab('platform-control');
     setViewLens('ALL');
+    saveSuperAdminLens('ALL');
+    setActiveTab('platform-control');
   };
 
   const handleMandatoryPasswordChange = async (e: React.FormEvent) => {
@@ -216,6 +298,8 @@ export default function App() {
         onLoginSuccess={handleLoginSuccess}
         setupRequired={bootstrapStatus.setupRequired}
         requiresSetupToken={bootstrapStatus.requiresSetupToken}
+        managementSetupAvailable={bootstrapStatus.managementSetupAvailable}
+        managementSetupRequiresToken={bootstrapStatus.managementSetupRequiresToken}
         orgAccess={orgAccess}
         onOrgAccessUpdate={setOrgAccess}
       />
@@ -257,43 +341,76 @@ export default function App() {
 
           <form onSubmit={handleMandatoryPasswordChange} className="space-y-3">
             <div>
-              <label className="block text-xs font-medium text-white/80 mb-1">
+              <label htmlFor="onboard-current-pwd" className="block text-xs font-medium text-white/80 mb-1">
                 Temporary / Current Password *
               </label>
-              <input
-                type="password"
-                required
-                value={tempCurrentPwd}
-                onChange={(e) => setTempCurrentPwd(e.target.value)}
-                className="w-full h-11 sm:h-10 px-3 rounded-lg bg-[#111214] border border-white/15 text-base sm:text-sm text-white focus:border-[#F59E0B] focus:outline-none"
-              />
+              <div className="relative">
+                <input
+                  id="onboard-current-pwd"
+                  type={showTempPwd ? 'text' : 'password'}
+                  required
+                  autoComplete="current-password"
+                  value={tempCurrentPwd}
+                  onChange={(e) => setTempCurrentPwd(e.target.value)}
+                  className="w-full h-11 sm:h-10 pl-3 pr-11 rounded-lg bg-[#111214] border border-white/15 text-base sm:text-sm text-white focus:border-[#F59E0B] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowTempPwd((v) => !v)}
+                  aria-label={showTempPwd ? 'Hide passwords' : 'Show passwords'}
+                  className="absolute right-0 top-0 h-11 sm:h-10 w-10 flex items-center justify-center text-white/55 hover:text-white"
+                >
+                  {showTempPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
             <div>
-              <label className="block text-xs font-medium text-white/80 mb-1">
+              <label htmlFor="onboard-new-pwd" className="block text-xs font-medium text-white/80 mb-1">
                 New Personal Password *
               </label>
               <input
-                type="password"
+                id="onboard-new-pwd"
+                type={showTempPwd ? 'text' : 'password'}
                 required
                 minLength={10}
+                autoComplete="new-password"
                 value={tempNewPwd}
                 onChange={(e) => setTempNewPwd(e.target.value)}
                 placeholder="Min 10 chars, upper, lower, digit & symbol"
-                className="w-full h-11 sm:h-10 px-3 rounded-lg bg-[#111214] border border-white/15 text-base sm:text-sm text-white focus:border-[#F59E0B] focus:outline-none"
+                className="w-full h-11 sm:h-10 px-3 rounded-lg bg-[#111214] border border-white/15 text-base sm:text-sm text-white placeholder:text-white/35 focus:border-[#F59E0B] focus:outline-none"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-white/80 mb-1">
+              <label htmlFor="onboard-confirm-pwd" className="block text-xs font-medium text-white/80 mb-1">
                 Confirm New Password *
               </label>
               <input
-                type="password"
+                id="onboard-confirm-pwd"
+                type={showTempPwd ? 'text' : 'password'}
                 required
                 minLength={10}
+                autoComplete="new-password"
                 value={tempConfirmPwd}
                 onChange={(e) => setTempConfirmPwd(e.target.value)}
                 className="w-full h-11 sm:h-10 px-3 rounded-lg bg-[#111214] border border-white/15 text-base sm:text-sm text-white focus:border-[#F59E0B] focus:outline-none"
               />
+            </div>
+
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1 pt-0.5 text-[11px]">
+              {[
+                { label: '10+ characters', ok: tempNewPwd.length >= 10 },
+                { label: 'Upper & lowercase', ok: /[A-Z]/.test(tempNewPwd) && /[a-z]/.test(tempNewPwd) },
+                { label: 'Number (0-9)', ok: /[0-9]/.test(tempNewPwd) },
+                { label: 'Symbol (!@#$...)', ok: /[^A-Za-z0-9]/.test(tempNewPwd) },
+              ].map((rule) => (
+                <div
+                  key={rule.label}
+                  className={`flex items-center gap-1.5 ${rule.ok ? 'text-emerald-400' : 'text-white/45'}`}
+                >
+                  <Check className={`w-3 h-3 shrink-0 ${rule.ok ? 'opacity-100' : 'opacity-30'}`} />
+                  <span>{rule.label}</span>
+                </div>
+              ))}
             </div>
 
             <button
@@ -311,17 +428,13 @@ export default function App() {
   }
 
   const canAccessOperationalPages =
-    user.role === 'ADMIN' ||
-    user.role === 'EMPLOYEE' ||
-    (user.role === 'PLATFORM_DEVELOPER' && Boolean(user.supportSession));
+    user.role === 'ADMIN' || user.role === 'EMPLOYEE' || user.role === 'PLATFORM_DEVELOPER';
 
   const canAccessFinancePage =
-    user.role === 'ADMIN' ||
-    (user.role === 'PLATFORM_DEVELOPER' && Boolean(user.supportSession) && viewLens !== 'EMPLOYEE');
+    user.role === 'ADMIN' || (user.role === 'PLATFORM_DEVELOPER' && viewLens !== 'EMPLOYEE');
 
   const canAccessStaffAccessPage =
-    user.role === 'ADMIN' ||
-    (user.role === 'PLATFORM_DEVELOPER' && Boolean(user.supportSession) && viewLens !== 'EMPLOYEE');
+    user.role === 'ADMIN' || (user.role === 'PLATFORM_DEVELOPER' && viewLens !== 'EMPLOYEE');
 
   const canAccessGovernancePage =
     user.role === 'ADMIN' ||
@@ -331,14 +444,48 @@ export default function App() {
     );
 
   const handleViewLensChange = (nextLens: DeveloperViewLens) => {
+    if (user.role !== 'PLATFORM_DEVELOPER') return;
     setViewLens(nextLens);
-    if (
-      nextLens === 'EMPLOYEE' &&
-      (activeTab === 'finance' || activeTab === 'staff-access' || activeTab === 'governance')
-    ) {
-      setActiveTab('dashboard');
+    saveSuperAdminLens(nextLens);
+    if (nextLens === 'EMPLOYEE') {
+      if (
+        activeTab === 'platform-control' ||
+        activeTab === 'finance' ||
+        activeTab === 'staff-access' ||
+        activeTab === 'governance'
+      ) {
+        setActiveTab('dashboard');
+      }
+    } else if (nextLens === 'ADMIN') {
+      if (activeTab === 'platform-control') {
+        setActiveTab('dashboard');
+      }
+    } else if (nextLens === 'ALL') {
+      setActiveTab('platform-control');
     }
   };
+
+  const handleSelectTab = (tab: NavTab) => {
+    if (tab === 'platform-control' && (user.role !== 'PLATFORM_DEVELOPER' || viewLens !== 'ALL')) {
+      setActiveTab('dashboard');
+      return;
+    }
+    if (tab === 'finance' && !canAccessFinancePage) {
+      setActiveTab('dashboard');
+      return;
+    }
+    if (tab === 'staff-access' && !canAccessStaffAccessPage) {
+      setActiveTab('dashboard');
+      return;
+    }
+    if (tab === 'governance' && !canAccessGovernancePage) {
+      setActiveTab('dashboard');
+      return;
+    }
+    setActiveTab(tab);
+  };
+
+  const activeLens = user.role === 'PLATFORM_DEVELOPER' ? viewLens : 'ALL';
 
   return (
     <Layout
@@ -346,25 +493,30 @@ export default function App() {
       onUserUpdated={setUser}
       orgAccess={orgAccess}
       activeTab={activeTab}
-      onSelectTab={setActiveTab}
-      viewLens={viewLens}
+      onSelectTab={handleSelectTab}
+      viewLens={activeLens}
       onViewLensChange={handleViewLensChange}
       notifications={notifications}
+      securityNotifications={securityNotifications}
       onRefreshNotifications={loadNotifications}
       onRevokeSupportSession={handleRevokeSupportSession}
       onLogout={handleLogout}
       globalSearch={globalSearch}
       onGlobalSearchChange={setGlobalSearch}
     >
-      <div key={`${activeTab}-${resetEpoch}-${user.supportSession?.id ?? 0}-${viewLens}`}>
-        {activeTab === 'platform-control' && user.role === 'PLATFORM_DEVELOPER' && (
-          <PlatformControlPage
-            user={user}
-            onRefreshSession={refreshCurrentUser}
-            onOrgAccessUpdated={setOrgAccess}
-          />
+      <div key={`${activeTab}-${resetEpoch}-${user.supportSession?.id ?? 0}-${activeLens}`}>
+        {activeTab === 'platform-control' &&
+          user.role === 'PLATFORM_DEVELOPER' &&
+          activeLens === 'ALL' && (
+            <PlatformControlPage
+              user={user}
+              onRefreshSession={refreshCurrentUser}
+              onOrgAccessUpdated={setOrgAccess}
+            />
+          )}
+        {activeTab === 'dashboard' && (
+          <DashboardPage user={user} onNavigate={handleSelectTab} viewLens={activeLens} />
         )}
-        {activeTab === 'dashboard' && <DashboardPage user={user} onNavigate={setActiveTab} />}
         {activeTab === 'vehicles' && canAccessOperationalPages && (
           <VehiclesPage user={user} globalSearch={globalSearch} />
         )}

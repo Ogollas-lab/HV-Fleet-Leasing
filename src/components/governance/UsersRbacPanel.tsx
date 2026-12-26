@@ -84,11 +84,11 @@ export function UsersRbacPanel({
   const canManageUsers =
     !readOnly &&
     (currentUser.role === 'PLATFORM_DEVELOPER'
-      ? currentUser.supportSession?.mode === 'FULL_TROUBLESHOOTING'
+      ? currentUser.supportSession?.mode !== 'READ_ONLY'
       : currentUser.role === 'ADMIN' && hasPerm(currentUser, 'manage_users'));
   const canInspectDirectory =
     currentUser.role === 'PLATFORM_DEVELOPER'
-      ? Boolean(currentUser.supportSession)
+      ? true
       : currentUser.role === 'ADMIN' && hasPerm(currentUser, 'manage_users');
 
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
